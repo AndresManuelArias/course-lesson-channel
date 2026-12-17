@@ -52,38 +52,38 @@ Por cada inscripción ACTIVE elegible hoy:
 
 ## 4. Fases, tareas y agente responsable
 
-| Fase | Tarea | Entregable | Agente | HU/Regla |
-|---|---|---|---|---|
-| **F0. Fundación** | 1. Inicializar Next.js + TS + lint/test (Vitest/Jest) + estructura `src/` hexagonal. | Proyecto base ejecutable y estructura de carpetas. | `backend` | Base técnica |
-|  | 2. Definir variables de entorno y contrato de config (`WHATSAPP_PROVIDER`, DB, cron secret). | `.env.example`, config tipada. | `backend` | HU-09 |
-|  | 3. Validar diseño/estructura contra arquitectura hexagonal. | Ajustes de límites de capas. | `arquitecto` | Arquitectura |
-| **F1. Dominio y aplicación** | 4. Modelar entidades y tipos de estado (enums/value objects). | Entidades puras en `domain/entities`. | `backend` | Modelo |
-|  | 5. Implementar reglas puras: elegibilidad, read-gate, completado, idempotencia. | Reglas en `domain/rules` con tests unitarios. | `backend` | HU-06/07/08 |
-|  | 6. Definir puertos `in/out` y casos de uso CRUD/listado. | Interfaces + use cases en `application/`. | `backend` | HU-01..04 |
-|  | 7. Implementar `RunDailyLessonsCron` y `MarkDeliveryRead` según pseudocódigo. | Use cases con tests de comportamiento. | `backend` | HU-05..08 |
-|  | 8. Revisión de pureza de dominio y dirección de dependencias. | Reporte de hallazgos/correcciones. | `arquitecto` + `revisor` | Arquitectura |
-| **F2. Persistencia e integraciones** | 9. Definir esquema ORM y migraciones (users, courses, lessons, enrollments, lesson_deliveries). | Esquema + migración inicial (SQLite dev). | `backend` | Modelo |
-|  | 10. Agregar restricciones: `users.whatsapp_phone` único, `lessons(course_id,order_index)` único, idempotencia de entrega (única por `enrollment_id,lesson_id,scheduled_for_date`). | Constraints/índices en DB. | `backend` | HU-02/08 |
-|  | 11. Implementar repositorios Prisma/Drizzle. | Repos concretos + tests de integración. | `backend` | HU-01..04 |
-|  | 12. Implementar `LocalSimulatorAdapter` y `MetaCloudAdapter` tras `WhatsAppPort`. | Adapters intercambiables por config. | `backend` | HU-09/10 |
-|  | 13. Implementar `container.ts` (DI) y selección de provider/DB. | Composición funcional por env. | `backend` | HU-09 |
-|  | 14. Revisión de adapters (sin fuga de reglas de negocio). | Hallazgos/correcciones. | `revisor` | Arquitectura/reglas |
-| **F3. API, cron y webhooks** | 15. Crear route handler `api/cron/daily-lessons` (protegido por secreto). | Endpoint que invoca `RunDailyLessonsCron`. | `backend` | HU-05/06/08 |
-|  | 16. Crear `api/whatsapp/events` para webhook/lectura. | Normaliza evento y llama `MarkDeliveryRead`. | `backend` | HU-06/07/09 |
-|  | 17. Crear endpoint/acción de simulador local para marcar lectura. | Flujo de prueba local end-to-end. | `backend` | HU-10 |
-|  | 18. Manejo de errores/reintentos/logging (sin duplicar envíos). | Respuestas idempotentes y trazabilidad. | `backend` | HU-08 |
-|  | 19. Revisión de handlers delgados y manejo de duplicados. | Reporte de QA técnico. | `revisor` | HU-08/09 |
-| **F4. Panel admin (Next.js)** | 20. UI de cursos: listar/crear/editar/publicar. | `app/(admin)/courses`. | `frontend` | HU-01 |
-|  | 21. UI de lecciones por curso: crear/ordenar/listar (audio/video/enlace). | Gestión de secuencia `order_index`. | `frontend` | HU-02 |
-|  | 22. UI de usuarios e inscripción a curso (inicio en lección 1, ACTIVE). | `app/(admin)/users`. | `frontend` | HU-03 |
-|  | 23. UI de entregas/seguimiento: enviado, leído, fechas, estado de inscripción. | `app/(admin)/deliveries`. | `frontend` | HU-04 |
-|  | 24. Acción dev “marcar como leído” en panel/simulador. | Prueba de bloqueo/avance/cierre. | `frontend` + `backend` | HU-10 |
-|  | 25. Revisión UX/consistencia con casos de uso (sin reglas en UI). | Ajustes. | `revisor` | HU-01..04 |
-| **F5. QA, hardening y cierre** | 26. Pruebas unitarias (reglas/dominio) y de caso de uso (cron/read). | Cobertura de reglas críticas. | `backend` | HU-06/07/08 |
-|  | 27. Pruebas de integración (DB/repos/idempotencia) y E2E local (simulador). | Flujo completo validado. | `backend` + `frontend` | HU-05..10 |
-|  | 28. Verificación de swap de proveedor por config (simulador/Meta). | Evidencia de configuración. | `backend` | HU-09 |
-|  | 29. Revisión final de criterios de aceptación HU-01..HU-10. | Checklist de aceptación aprobado. | `revisor` | HU-01..10 |
-|  | 30. Documentación técnica de ejecución/despliegue (env, migraciones, cron). | README/runbook de desarrollo. | `backend` | Operación |
+| Fase | Tarea | Entregable | Agente | HU/Regla | Estado |
+|---|---|---|---|---|---|
+| **F0. Fundación** | 1. Inicializar Next.js + TS + lint/test (Vitest/Jest) + estructura `src/` hexagonal. | Proyecto base ejecutable y estructura de carpetas. | `backend` | Base técnica | Completado |
+|  | 2. Definir variables de entorno y contrato de config (`WHATSAPP_PROVIDER`, DB, cron secret). | `.env.example`, config tipada. | `backend` | HU-09 | Pendiente |
+|  | 3. Validar diseño/estructura contra arquitectura hexagonal. | Ajustes de límites de capas. | `arquitecto` | Arquitectura | Pendiente |
+| **F1. Dominio y aplicación** | 4. Modelar entidades y tipos de estado (enums/value objects). | Entidades puras en `domain/entities`. | `backend` | Modelo | Pendiente |
+|  | 5. Implementar reglas puras: elegibilidad, read-gate, completado, idempotencia. | Reglas en `domain/rules` con tests unitarios. | `backend` | HU-06/07/08 | Pendiente |
+|  | 6. Definir puertos `in/out` y casos de uso CRUD/listado. | Interfaces + use cases en `application/`. | `backend` | HU-01..04 | Pendiente |
+|  | 7. Implementar `RunDailyLessonsCron` y `MarkDeliveryRead` según pseudocódigo. | Use cases con tests de comportamiento. | `backend` | HU-05..08 | Pendiente |
+|  | 8. Revisión de pureza de dominio y dirección de dependencias. | Reporte de hallazgos/correcciones. | `arquitecto` + `revisor` | Arquitectura | Pendiente |
+| **F2. Persistencia e integraciones** | 9. Definir esquema ORM y migraciones (users, courses, lessons, enrollments, lesson_deliveries). | Esquema + migración inicial (SQLite dev). | `backend` | Modelo | Pendiente |
+|  | 10. Agregar restricciones: `users.whatsapp_phone` único, `lessons(course_id,order_index)` único, idempotencia de entrega (única por `enrollment_id,lesson_id,scheduled_for_date`). | Constraints/índices en DB. | `backend` | HU-02/08 | Pendiente |
+|  | 11. Implementar repositorios Prisma/Drizzle. | Repos concretos + tests de integración. | `backend` | HU-01..04 | Pendiente |
+|  | 12. Implementar `LocalSimulatorAdapter` y `MetaCloudAdapter` tras `WhatsAppPort`. | Adapters intercambiables por config. | `backend` | HU-09/10 | Pendiente |
+|  | 13. Implementar `container.ts` (DI) y selección de provider/DB. | Composición funcional por env. | `backend` | HU-09 | Pendiente |
+|  | 14. Revisión de adapters (sin fuga de reglas de negocio). | Hallazgos/correcciones. | `revisor` | Arquitectura/reglas | Pendiente |
+| **F3. API, cron y webhooks** | 15. Crear route handler `api/cron/daily-lessons` (protegido por secreto). | Endpoint que invoca `RunDailyLessonsCron`. | `backend` | HU-05/06/08 | Pendiente |
+|  | 16. Crear `api/whatsapp/events` para webhook/lectura. | Normaliza evento y llama `MarkDeliveryRead`. | `backend` | HU-06/07/09 | Pendiente |
+|  | 17. Crear endpoint/acción de simulador local para marcar lectura. | Flujo de prueba local end-to-end. | `backend` | HU-10 | Pendiente |
+|  | 18. Manejo de errores/reintentos/logging (sin duplicar envíos). | Respuestas idempotentes y trazabilidad. | `backend` | HU-08 | Pendiente |
+|  | 19. Revisión de handlers delgados y manejo de duplicados. | Reporte de QA técnico. | `revisor` | HU-08/09 | Pendiente |
+| **F4. Panel admin (Next.js)** | 20. UI de cursos: listar/crear/editar/publicar. | `app/(admin)/courses`. | `frontend` | HU-01 | Pendiente |
+|  | 21. UI de lecciones por curso: crear/ordenar/listar (audio/video/enlace). | Gestión de secuencia `order_index`. | `frontend` | HU-02 | Pendiente |
+|  | 22. UI de usuarios e inscripción a curso (inicio en lección 1, ACTIVE). | `app/(admin)/users`. | `frontend` | HU-03 | Pendiente |
+|  | 23. UI de entregas/seguimiento: enviado, leído, fechas, estado de inscripción. | `app/(admin)/deliveries`. | `frontend` | HU-04 | Pendiente |
+|  | 24. Acción dev “marcar como leído” en panel/simulador. | Prueba de bloqueo/avance/cierre. | `frontend` + `backend` | HU-10 | Pendiente |
+|  | 25. Revisión UX/consistencia con casos de uso (sin reglas en UI). | Ajustes. | `revisor` | HU-01..04 | Pendiente |
+| **F5. QA, hardening y cierre** | 26. Pruebas unitarias (reglas/dominio) y de caso de uso (cron/read). | Cobertura de reglas críticas. | `backend` | HU-06/07/08 | Pendiente |
+|  | 27. Pruebas de integración (DB/repos/idempotencia) y E2E local (simulador). | Flujo completo validado. | `backend` + `frontend` | HU-05..10 | Pendiente |
+|  | 28. Verificación de swap de proveedor por config (simulador/Meta). | Evidencia de configuración. | `backend` | HU-09 | Pendiente |
+|  | 29. Revisión final de criterios de aceptación HU-01..HU-10. | Checklist de aceptación aprobado. | `revisor` | HU-01..10 | Pendiente |
+|  | 30. Documentación técnica de ejecución/despliegue (env, migraciones, cron). | README/runbook de desarrollo. | `backend` | Operación | Pendiente |
 
 ## 5. Decisiones abiertas (confirmar antes de F2/F3)
 - ORM: **Prisma** o **Drizzle** (ambos válidos; SQLite dev → PostgreSQL prod).
