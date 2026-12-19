@@ -58,7 +58,7 @@ Por cada inscripción ACTIVE elegible hoy:
 |  | 2. Definir variables de entorno y contrato de config (`WHATSAPP_PROVIDER`, DB, cron secret). | `.env.example`, config tipada. | `backend` | HU-09 | Completado |
 |  | 3. Validar diseño/estructura contra arquitectura hexagonal. | Ajustes de límites de capas. | `arquitecto` (ejecutada con `backend` por indicación) | Arquitectura | Completado |
 | **F1. Dominio y aplicación** | 4. Modelar entidades y tipos de estado (enums/value objects). | Entidades puras en `domain/entities`. | `backend` | Modelo | Completado |
-|  | 5. Implementar reglas puras: elegibilidad, read-gate, completado, idempotencia. | Reglas en `domain/rules` con tests unitarios. | `backend` | HU-06/07/08 | Pendiente |
+|  | 5. Implementar reglas puras: elegibilidad, read-gate, completado, idempotencia. | Reglas en `domain/rules` con tests unitarios. | `backend` | HU-06/07/08 | Completado |
 |  | 6. Definir puertos `in/out` y casos de uso CRUD/listado. | Interfaces + use cases en `application/`. | `backend` | HU-01..04 | Pendiente |
 |  | 7. Implementar `RunDailyLessonsCron` y `MarkDeliveryRead` según pseudocódigo. | Use cases con tests de comportamiento. | `backend` | HU-05..08 | Pendiente |
 |  | 8. Revisión de pureza de dominio y dirección de dependencias. | Reporte de hallazgos/correcciones. | `arquitecto` + `revisor` | Arquitectura | Pendiente |
