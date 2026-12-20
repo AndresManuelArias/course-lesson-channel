@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum LessonContentType {
+  audio
+  video
+  link
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+}
+
+enum LessonDeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+}
+
+model User {
+  id             String   @id
+  name           String
+  whatsapp_phone String   @unique
+  timezone       String
+  opted_in       Boolean  @default(true)
+  is_active      Boolean  @default(true)
+  created_at     DateTime @default(now())
+
+  enrollments      Enrollment[]
+  lesson_deliveries LessonDelivery[]
+
+  @@map("users")
+}
+
+model Course {
+  id              String   @id
+  title           String
+  description     String
+  send_time_local String
+  is_published    Boolean  @default(false)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  lessons     Lesson[]
+  enrollments Enrollment[]
+
+  @@map("courses")
+}
+
+model Lesson {
+  id           String            @id
+  course_id    String
+  order_index  Int
+  title        String
+  content_type LessonContentType
+  media_url    String?
+  external_url String?
+  caption      String?
+  created_at   DateTime          @default(now())
+
+  course           Course           @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  lesson_deliveries LessonDelivery[]
+
+  @@unique([course_id, order_index])
+  @@index([course_id])
+  @@map("lessons")
+}
+
+model Enrollment {
+  id                  String           @id
+  user_id             String
+  course_id           String
+  current_order_index Int              @default(1)
+  status              EnrollmentStatus @default(ACTIVE)
+  last_sent_at        DateTime?
+  created_at          DateTime         @default(now())
+
+  user              User             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  course            Course           @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  lesson_deliveries LessonDelivery[]
+
+  /// Prevent duplicate enrollments for the same user+course (supports findByUserAndCourse).
+  @@unique([user_id, course_id])
+  @@index([user_id])
+  @@index([course_id])
+  @@index([status])
+  @@map("enrollments")
+}
+
+model LessonDelivery {
+  id                 String               @id
+  user_id            String
+  enrollment_id      String
+  lesson_id          String
+  /// Local scheduled day as YYYY-MM-DD (matches domain ScheduledDate).
+  scheduled_for_date String
+  status             LessonDeliveryStatus @default(PENDING)
+  sent_at            DateTime?
+  viewed_at          DateTime?
+  provider_message_id String?
+  error_message      String?
+  created_at         DateTime             @default(now())
+
+  user       User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollment_id], references: [id], onDelete: Cascade)
+  lesson     Lesson     @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+
+  /// Idempotency key for cron: one delivery record per enrollment+lesson+local day.
+  @@unique([enrollment_id, lesson_id, scheduled_for_date])
+  @@index([enrollment_id])
+  @@index([user_id])
+  @@index([lesson_id])
+  @@index([status])
+  @@map("lesson_deliveries")
+}

@@ -40,3 +40,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local sqlite databases (dev)
+/src/db/*.db
+/src/db/*.db-journal
+/src/db/*.db-wal
+/src/db/*.db-shm
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
