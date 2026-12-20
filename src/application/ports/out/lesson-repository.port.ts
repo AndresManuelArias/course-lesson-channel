@@ -1,0 +1,27 @@
+import type { Lesson, LessonContentType } from "@/domain/entities";
+
+export interface CreateLessonRecord {
+  id: string;
+  course_id: string;
+  order_index: number;
+  title: string;
+  content_type: LessonContentType;
+  media_url: string | null;
+  external_url: string | null;
+  caption: string | null;
+  created_at: Date;
+}
+
+/**
+ * Out port: persistence for Lesson.
+ */
+export interface LessonRepositoryPort {
+  findById(id: string): Promise<Lesson | null>;
+  listByCourseId(courseId: string): Promise<Lesson[]>;
+  findByCourseAndOrder(
+    courseId: string,
+    orderIndex: number,
+  ): Promise<Lesson | null>;
+  countByCourseId(courseId: string): Promise<number>;
+  create(record: CreateLessonRecord): Promise<Lesson>;
+}
