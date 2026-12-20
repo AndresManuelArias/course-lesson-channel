@@ -106,6 +106,7 @@ function makeRepos(overrides?: {
     listByCourseId: vi.fn(),
     findByCourseAndOrder: vi.fn(),
     countByCourseId: vi.fn(),
+    findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(null),
     create: vi.fn(),
     ...overrides?.lessons,
   };
@@ -118,6 +119,7 @@ function makeRepos(overrides?: {
     listByUserId: vi.fn(),
     create: vi.fn().mockImplementation(async (r) => makeDelivery({ ...r })),
     claimForSend: vi.fn().mockResolvedValue({ delivery: makePendingDelivery({ id: "del-claim" }), claimed: true }),
+    markViewedIfNull: vi.fn().mockResolvedValue({ outcome: "NOT_FOUND" }),
     update: vi.fn().mockImplementation(async (id, patch) => makeDelivery({ id, ...(patch as Partial<LessonDelivery>) })),
     ...overrides?.deliveries,
   };
@@ -477,5 +479,31 @@ describe("RunDailyLessonsCronUseCase", () => {
       current_order_index: 2,
     });
     expect(result.sent).toBe(1);
+  });
+
+  it("skips before sending when user is inactive or opted_out (user eligibility)", async () => {
+    const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+      enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment({ current_order_index: 1 })]) },
+      lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })) },
+      users: { findById: vi.fn().mockResolvedValue(makeUser({ is_active: false, opted_in: false })) },
+    });
+
+    const uc = new RunDailyLessonsCronUseCase(
+      enrollments,
+      lessons,
+      deliveries,
+      users,
+      whatsapp,
+      makeClock(),
+      makeIds(["del-new"]),
+    );
+
+    const result = await uc.execute({ scheduledForDate });
+
+    expect(deliveries.claimForSend).not.toHaveBeenCalled();
+    expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+    expect(result.results[0].outcome).toBe("SKIPPED_USER_NOT_ELIGIBLE");
+    expect(result.skipped).toBe(1);
+    expect(result.sent).toBe(0);
   });
 });

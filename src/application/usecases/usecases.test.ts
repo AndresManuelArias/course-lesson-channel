@@ -149,6 +149,7 @@ describe("application use cases (F1.6)", () => {
       listByCourseId: vi.fn(),
       findByCourseAndOrder: vi.fn(),
       countByCourseId: vi.fn(),
+      findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(null),
       create: vi.fn(),
     };
 
@@ -197,6 +198,7 @@ describe("application use cases (F1.6)", () => {
         ]),
       findByCourseAndOrder: vi.fn(),
       countByCourseId: vi.fn(),
+      findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(null),
       create: vi.fn(),
     };
 
@@ -330,6 +332,7 @@ describe("application use cases (F1.6)", () => {
       listByUserId: vi.fn(),
       create: vi.fn(),
       claimForSend: vi.fn(),
+      markViewedIfNull: vi.fn().mockResolvedValue({ outcome: "NOT_FOUND" }),
       update: vi.fn(),
     };
     const enrollments: EnrollmentRepositoryPort = {

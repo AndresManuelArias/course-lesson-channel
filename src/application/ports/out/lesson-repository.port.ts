@@ -23,5 +23,10 @@ export interface LessonRepositoryPort {
     orderIndex: number,
   ): Promise<Lesson | null>;
   countByCourseId(courseId: string): Promise<number>;
+  /**
+   * Returns the maximum order_index for the course, or null when the course has no lessons.
+   * Used for gap-safe "last lesson" detection (HU-07).
+   */
+  findMaxOrderIndexByCourseId(courseId: string): Promise<number | null>;
   create(record: CreateLessonRecord): Promise<Lesson>;
 }

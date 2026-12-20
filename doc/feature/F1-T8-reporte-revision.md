@@ -61,3 +61,12 @@ Antes de F2/F3, aplicar correcciones HIGH 1-2 (y tests) sobre F1.7; tratar 3-5 e
 - **HIGH 1 corregido** (`run-daily-lessons-cron.ts`): en envío exitoso se actualiza `last_sent_at` + `current_order_index = targetOrder + 1`. Se agregó self-heal: si ya existe delivery `SENT/DELIVERED` para la misma clave pero el puntero quedó stale, se avanza puntero sin reenviar.
 - **HIGH 2 mitigado en capa application/port** (`lesson-delivery-repository.port.ts`, `run-daily-lessons-cron.ts`, `lesson-delivery.ts`): se introdujo `claimForSend` (claim atómico antes de enviar) y estado `PENDING` (in-flight). Solo el owner del claim llama a WhatsApp; `PENDING` existente => skip seguro; `FAILED` reclamable para retry. La atomicidad real queda para implementación DB en F2 (unique constraint + INSERT ON CONFLICT/tx).
 - Verificación: `npm run lint` ✅, `npm test` ✅ (6 archivos, 45 tests), `npm run typecheck` ✅.
+
+## Estado de corrección (MEDIUM/LOW)
+- **MEDIUM 3 corregido (contrato):** `LessonDeliveryRepositoryPort.markViewedIfNull(...)` agregado; `MarkDeliveryReadUseCase` usa una sola operación atómica de puerto (sin read-then-write en caso de uso). Atomicidad real en adapter DB (F2).
+- **MEDIUM 4 corregido:** detección de última lección por `findMaxOrderIndexByCourseId` (gap-safe, ej. 1,2,4 => 4 es última). Regla de dominio y use case/tests actualizados.
+- **MEDIUM 5 corregido:** cron salta usuarios `!is_active || !opted_in` con outcome `SKIPPED_USER_NOT_ELIGIBLE` (antes de claim/envío). Ventana timezone/`send_time_local` documentada como responsabilidad del scheduler/handler.
+- **LOW 6 corregido:** `MarkDeliveryReadUseCaseResult` distingue `completed` (estado final) vs `transitionedToCompleted`.
+- **LOW 7-9 corregido:** ESLint alineado (mensaje app realista, restricción framework en adapters).
+- **LOW 10 corregido:** renombrado resultado de use case a `MarkDeliveryReadUseCaseResult` (sin colisión con dominio).
+- Verificación: `npm run lint` ✅, `npm test` ✅ (6 archivos, 48 tests), `npm run typecheck` ✅.

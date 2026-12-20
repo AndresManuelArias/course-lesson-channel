@@ -66,6 +66,10 @@ function makeRepos(overrides?: {
     listByUserId: vi.fn(),
     create: vi.fn(),
     claimForSend: vi.fn(),
+    markViewedIfNull: vi.fn().mockResolvedValue({
+      outcome: "UPDATED",
+      delivery: makeDelivery({ viewed_at: fixedNow }),
+    }),
     update: vi.fn().mockImplementation(async (_id, patch) =>
       makeDelivery({ ...(patch as Partial<LessonDelivery>) }),
     ),
@@ -77,6 +81,7 @@ function makeRepos(overrides?: {
     listByCourseId: vi.fn(),
     findByCourseAndOrder: vi.fn(),
     countByCourseId: vi.fn().mockResolvedValue(3),
+    findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(3),
     create: vi.fn(),
     ...overrides?.lessons,
   };
@@ -98,56 +103,59 @@ function makeRepos(overrides?: {
 }
 
 describe("MarkDeliveryReadUseCase", () => {
-  it("marks delivery as read (sets viewed_at once) (HU-10)", async () => {
+  it("marks delivery as read atomically (sets viewed_at once) (HU-10)", async () => {
     const { deliveries, lessons, enrollments } = makeRepos({
       lessons: {
         findById: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })),
-        countByCourseId: vi.fn().mockResolvedValue(3),
+        findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(3),
       },
     });
 
     const uc = new MarkDeliveryReadUseCase(deliveries, lessons, enrollments, makeClock());
     const result = await uc.execute({ deliveryId: "del-1" });
 
-    expect(deliveries.update).toHaveBeenCalledWith("del-1", {
-      viewed_at: fixedNow,
-    });
+    expect(deliveries.markViewedIfNull).toHaveBeenCalledWith("del-1", fixedNow);
+    expect(deliveries.update).not.toHaveBeenCalled(); // no read-then-write
     expect(result.outcome).toBe("MARKED_READ");
     expect(result.changed).toBe(true);
     expect(result.delivery?.viewed_at).toEqual(fixedNow);
     // not last lesson => no completion
     expect(enrollments.update).not.toHaveBeenCalled();
     expect(result.completed).toBe(false);
+    expect(result.transitionedToCompleted).toBe(false);
   });
 
   it("is idempotent: does not overwrite viewed_at on repeated read event (HU-10)", async () => {
     const existingViewedAt = new Date("2026-02-01T10:00:00Z");
     const { deliveries, lessons, enrollments } = makeRepos({
       deliveries: {
-        findById: vi.fn().mockResolvedValue(
-          makeDelivery({ viewed_at: existingViewedAt }),
-        ),
+        markViewedIfNull: vi.fn().mockResolvedValue({
+          outcome: "ALREADY_VIEWED",
+          delivery: makeDelivery({ viewed_at: existingViewedAt }),
+        }),
       },
       lessons: {
         findById: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })),
-        countByCourseId: vi.fn().mockResolvedValue(3),
+        findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(3),
       },
     });
 
     const uc = new MarkDeliveryReadUseCase(deliveries, lessons, enrollments, makeClock());
     const result = await uc.execute({ deliveryId: "del-1" });
 
+    expect(deliveries.markViewedIfNull).toHaveBeenCalledWith("del-1", fixedNow);
     expect(deliveries.update).not.toHaveBeenCalled();
     expect(result.outcome).toBe("ALREADY_READ");
     expect(result.changed).toBe(false);
     expect(result.delivery?.viewed_at).toEqual(existingViewedAt);
+    expect(result.transitionedToCompleted).toBe(false);
   });
 
   it("completes enrollment when the read lesson is the last lesson (HU-07, HU-10)", async () => {
     const { deliveries, lessons, enrollments } = makeRepos({
       lessons: {
         findById: vi.fn().mockResolvedValue(makeLesson({ order_index: 3 })),
-        countByCourseId: vi.fn().mockResolvedValue(3),
+        findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(3),
       },
       enrollments: {
         findById: vi.fn().mockResolvedValue(makeEnrollment({ status: EnrollmentStatus.ACTIVE })),
@@ -160,18 +168,70 @@ describe("MarkDeliveryReadUseCase", () => {
     const uc = new MarkDeliveryReadUseCase(deliveries, lessons, enrollments, makeClock());
     const result = await uc.execute({ deliveryId: "del-1" });
 
-    expect(deliveries.update).toHaveBeenCalledWith("del-1", { viewed_at: fixedNow });
     expect(enrollments.update).toHaveBeenCalledWith("enr-1", {
       status: EnrollmentStatus.COMPLETED,
     });
     expect(result.changed).toBe(true);
     expect(result.completed).toBe(true);
+    expect(result.transitionedToCompleted).toBe(true);
     expect(result.enrollment?.status).toBe(EnrollmentStatus.COMPLETED);
+  });
+
+  it("treats gapped order indexes by max order (1,2,4 => 4 is last) (HU-07)", async () => {
+    const { deliveries, lessons, enrollments } = makeRepos({
+      lessons: {
+        findById: vi.fn().mockResolvedValue(makeLesson({ id: "lesson-4", order_index: 4 })),
+        findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(4),
+      },
+      enrollments: {
+        findById: vi.fn().mockResolvedValue(makeEnrollment({ status: EnrollmentStatus.ACTIVE })),
+        update: vi.fn().mockImplementation(async (_id, patch) =>
+          makeEnrollment({ status: (patch as Partial<Enrollment>).status ?? EnrollmentStatus.ACTIVE }),
+        ),
+      },
+    });
+
+    const uc = new MarkDeliveryReadUseCase(deliveries, lessons, enrollments, makeClock());
+    const result = await uc.execute({ deliveryId: "del-1" });
+
+    expect(result.completed).toBe(true);
+    expect(result.transitionedToCompleted).toBe(true);
+    expect(enrollments.update).toHaveBeenCalledWith("enr-1", { status: EnrollmentStatus.COMPLETED });
+  });
+
+  it("reports completed but not transitioned when enrollment was already completed (idempotent read)", async () => {
+    const existingViewedAt = new Date("2026-02-01T10:00:00Z");
+    const { deliveries, lessons, enrollments } = makeRepos({
+      deliveries: {
+        markViewedIfNull: vi.fn().mockResolvedValue({
+          outcome: "ALREADY_VIEWED",
+          delivery: makeDelivery({ viewed_at: existingViewedAt }),
+        }),
+      },
+      lessons: {
+        findById: vi.fn().mockResolvedValue(makeLesson({ order_index: 3 })),
+        findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(3),
+      },
+      enrollments: {
+        findById: vi.fn().mockResolvedValue(makeEnrollment({ status: EnrollmentStatus.COMPLETED })),
+      },
+    });
+
+    const uc = new MarkDeliveryReadUseCase(deliveries, lessons, enrollments, makeClock());
+    const result = await uc.execute({ deliveryId: "del-1" });
+
+    expect(result.outcome).toBe("ALREADY_READ");
+    expect(result.changed).toBe(false);
+    expect(result.completed).toBe(true);
+    expect(result.transitionedToCompleted).toBe(false);
+    expect(enrollments.update).not.toHaveBeenCalled();
   });
 
   it("returns DELIVERY_NOT_FOUND when delivery does not exist", async () => {
     const { deliveries, lessons, enrollments } = makeRepos({
-      deliveries: { findById: vi.fn().mockResolvedValue(null) },
+      deliveries: {
+        markViewedIfNull: vi.fn().mockResolvedValue({ outcome: "NOT_FOUND" }),
+      },
     });
 
     const uc = new MarkDeliveryReadUseCase(deliveries, lessons, enrollments, makeClock());
@@ -180,5 +240,7 @@ describe("MarkDeliveryReadUseCase", () => {
     expect(result.outcome).toBe("DELIVERY_NOT_FOUND");
     expect(result.delivery).toBeNull();
     expect(result.changed).toBe(false);
+    expect(result.completed).toBe(false);
+    expect(result.transitionedToCompleted).toBe(false);
   });
 });

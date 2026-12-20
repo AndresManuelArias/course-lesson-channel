@@ -16,12 +16,15 @@ export function shouldCompleteForMissingLesson(
 /**
  * Determines whether a lesson is the last lesson of its course.
  *
- * Pure helper: the caller supplies the total number of lessons in the course
- * (or the max order_index count). A lesson is last when its 1-based order_index
- * equals the total lesson count. Returns false for invalid totals.
+ * Pure helper: the caller supplies the max order_index present in the course.
+ * A lesson is last when its order_index equals that max. This is gap-safe
+ * (e.g. orders 1,2,4 => order 4 is last). Returns false when there is no max.
  */
-export function isLastLesson(orderIndex: number, totalLessons: number): boolean {
-  return totalLessons > 0 && orderIndex === totalLessons;
+export function isLastLesson(
+  orderIndex: number,
+  maxOrderIndex: number | null,
+): boolean {
+  return maxOrderIndex !== null && maxOrderIndex > 0 && orderIndex === maxOrderIndex;
 }
 
 /**
@@ -32,9 +35,9 @@ export function isLastLesson(orderIndex: number, totalLessons: number): boolean 
  */
 export function shouldCompleteAfterRead(
   lessonOrderIndex: number,
-  totalLessons: number,
+  maxOrderIndex: number | null,
 ): boolean {
-  return isLastLesson(lessonOrderIndex, totalLessons);
+  return isLastLesson(lessonOrderIndex, maxOrderIndex);
 }
 
 /**

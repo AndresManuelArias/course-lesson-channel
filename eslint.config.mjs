@@ -48,6 +48,11 @@ const adaptersRestrictions = [
     message:
       "Hexagonal boundary: adapters must not import driving app or infrastructure composition. Depend on application ports/domain only.",
   },
+  {
+    group: ["next", "next/*", "react", "react-dom", "react/*", "react-dom/*"],
+    message:
+      "Hexagonal boundary: adapters must be framework-free (no Next.js/React).",
+  },
 ];
 
 const appRestrictions = [
@@ -59,7 +64,7 @@ const appRestrictions = [
       "@/domain/rules/*",
     ],
     message:
-      "Hexagonal boundary: driving app (UI/API routes) must not import adapters or domain rules directly. Use application use cases via infrastructure container.",
+      "Hexagonal boundary: driving app (UI/API routes) must not import adapters or domain rules directly. Use application use cases (wired via composition root).",
   },
 ];
 

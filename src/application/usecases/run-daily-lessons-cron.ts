@@ -39,6 +39,7 @@ export type RunDailyLessonsCronOutcome =
   | "SKIPPED_IN_FLIGHT"
   | "SKIPPED_READ_GATE"
   | "SKIPPED_MISSING_USER"
+  | "SKIPPED_USER_NOT_ELIGIBLE"
   | "SKIPPED_INACTIVE"
   | "COMPLETED_NO_LESSON"
   | "FAILED_SEND";
@@ -193,6 +194,17 @@ export class RunDailyLessonsCronUseCase
     const user = await this.users.findById(enrollment.user_id);
     if (!user) {
       return { ...base, outcome: "SKIPPED_MISSING_USER", lessonId: lesson.id };
+    }
+
+    // User eligibility guard (operational safety): do not send to inactive/opted-out users.
+    // Timezone/send_time_local "eligible today" window is delegated to the scheduler/handler
+    // that selects when to invoke this use case and which scheduledForDate to pass.
+    if (!user.is_active || !user.opted_in) {
+      return {
+        ...base,
+        outcome: "SKIPPED_USER_NOT_ELIGIBLE",
+        lessonId: lesson.id,
+      };
     }
 
     // Step 3: atomically claim idempotency key before sending (HU-08 race mitigation).

@@ -1,8 +1,4 @@
-import {
-  completeEnrollment,
-  markDeliveryRead,
-  shouldCompleteAfterRead,
-} from "@/domain/rules";
+import { completeEnrollment, shouldCompleteAfterRead } from "@/domain/rules";
 import type { Enrollment, LessonDelivery } from "@/domain/entities";
 import type { UseCase } from "@/application/ports/in";
 import type {
@@ -21,28 +17,34 @@ export type MarkDeliveryReadOutcome =
   | "ALREADY_READ"
   | "DELIVERY_NOT_FOUND";
 
-export interface MarkDeliveryReadResult {
+export interface MarkDeliveryReadUseCaseResult {
   outcome: MarkDeliveryReadOutcome;
   delivery: LessonDelivery | null;
   enrollment: Enrollment | null;
   /** True when this call recorded the read for the first time. */
   changed: boolean;
-  /** True when the enrollment is completed after this operation. */
+  /** True when the enrollment is completed after this operation (final state). */
   completed: boolean;
+  /** True only when this call transitioned the enrollment to COMPLETED. */
+  transitionedToCompleted: boolean;
 }
 
 /**
  * Webhook/simulator read event use case (HU-07, HU-10, pseudocode "EVENTO DE LECTURA").
  *
- * 1. Sets delivery.viewed_at = now() only if it was null (idempotent).
+ * 1. Atomically marks delivery.viewed_at = now() only if it was null (idempotent).
  * 2. If the delivery's lesson is the last lesson of the course, marks the
  *    enrollment as COMPLETED.
  *
- * Idempotent: repeated read events do not overwrite viewed_at. Completion is
- * also applied defensively when the lesson is last (safe no-op if already completed).
+ * Idempotency/race safety: the viewed_at write is delegated to a single atomic
+ * repository operation (markViewedIfNull) so concurrent read events cannot
+ * overwrite each other's timestamp. DB-level atomicity is provided by the F2 adapter.
+ *
+ * Completion is gap-safe: "last lesson" is determined by max(order_index) for the course.
  */
 export class MarkDeliveryReadUseCase
-  implements UseCase<MarkDeliveryReadInput, MarkDeliveryReadResult>
+  implements
+    UseCase<MarkDeliveryReadInput, MarkDeliveryReadUseCaseResult>
 {
   constructor(
     private readonly deliveries: LessonDeliveryRepositoryPort,
@@ -51,31 +53,29 @@ export class MarkDeliveryReadUseCase
     private readonly clock: ClockPort,
   ) {}
 
-  async execute(input: MarkDeliveryReadInput): Promise<MarkDeliveryReadResult> {
-    const delivery = await this.deliveries.findById(input.deliveryId);
-    if (!delivery) {
+  async execute(
+    input: MarkDeliveryReadInput,
+  ): Promise<MarkDeliveryReadUseCaseResult> {
+    const now = this.clock.now();
+    // Atomic contract: repo sets viewed_at only when null (no read-then-write race in use case).
+    const readResult = await this.deliveries.markViewedIfNull(
+      input.deliveryId,
+      now,
+    );
+
+    if (readResult.outcome === "NOT_FOUND") {
       return {
         outcome: "DELIVERY_NOT_FOUND",
         delivery: null,
         enrollment: null,
         changed: false,
         completed: false,
+        transitionedToCompleted: false,
       };
     }
 
-    const now = this.clock.now();
-    const readResult = markDeliveryRead(delivery.viewed_at, now);
-
-    let currentDelivery: LessonDelivery = delivery;
-    if (readResult.changed) {
-      const updated = await this.deliveries.update(delivery.id, {
-        viewed_at: readResult.viewed_at,
-      });
-      currentDelivery = updated ?? {
-        ...delivery,
-        viewed_at: readResult.viewed_at,
-      };
-    }
+    const currentDelivery = readResult.delivery;
+    const changed = readResult.outcome === "UPDATED";
 
     // Step 2: if this is the last lesson of the course, complete enrollment.
     const lesson = await this.lessons.findById(currentDelivery.lesson_id);
@@ -85,10 +85,12 @@ export class MarkDeliveryReadUseCase
       );
     }
 
-    const totalLessons = await this.lessons.countByCourseId(lesson.course_id);
+    const maxOrderIndex = await this.lessons.findMaxOrderIndexByCourseId(
+      lesson.course_id,
+    );
     const lastLesson = shouldCompleteAfterRead(
       lesson.order_index,
-      totalLessons,
+      maxOrderIndex,
     );
 
     let enrollment = await this.enrollments.findById(
@@ -100,23 +102,27 @@ export class MarkDeliveryReadUseCase
       );
     }
 
-    let completed = false;
+    let transitionedToCompleted = false;
     if (lastLesson) {
       if (enrollment.status !== completeEnrollment(enrollment).status) {
         const updated = await this.enrollments.update(enrollment.id, {
           status: completeEnrollment(enrollment).status,
         });
         enrollment = updated ?? completeEnrollment(enrollment);
+        transitionedToCompleted = true;
       }
-      completed = true;
     }
 
+    const completed =
+      enrollment.status === completeEnrollment(enrollment).status;
+
     return {
-      outcome: readResult.changed ? "MARKED_READ" : "ALREADY_READ",
+      outcome: changed ? "MARKED_READ" : "ALREADY_READ",
       delivery: currentDelivery,
       enrollment,
-      changed: readResult.changed,
+      changed,
       completed,
+      transitionedToCompleted,
     };
   }
 }

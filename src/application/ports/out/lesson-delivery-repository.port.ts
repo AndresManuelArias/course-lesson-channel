@@ -44,6 +44,11 @@ export interface ClaimLessonDeliveryResult {
   claimed: boolean;
 }
 
+export type MarkDeliveryViewedIfNullResult =
+  | { outcome: "UPDATED"; delivery: LessonDelivery }
+  | { outcome: "ALREADY_VIEWED"; delivery: LessonDelivery }
+  | { outcome: "NOT_FOUND" };
+
 /**
  * Out port: persistence for LessonDelivery.
  */
@@ -78,6 +83,19 @@ export interface LessonDeliveryRepositoryPort {
    * Prevents the check-then-send-then-create race (HU-08).
    */
   claimForSend(input: ClaimLessonDeliveryInput): Promise<ClaimLessonDeliveryResult>;
+  /**
+   * Atomically marks a delivery as viewed only when viewed_at is currently null.
+   * Implementations MUST perform the null-check-and-set atomically (single UPDATE ... WHERE viewed_at IS NULL,
+   * or transaction) to prevent concurrent read events from overwriting each other (HU-10).
+   *
+   * Returns UPDATED with the persisted delivery when this call set viewed_at;
+   * ALREADY_VIEWED with the existing delivery when viewed_at was already set;
+   * NOT_FOUND when the delivery does not exist.
+   */
+  markViewedIfNull(
+    deliveryId: string,
+    viewedAt: Date,
+  ): Promise<MarkDeliveryViewedIfNullResult>;
   update(
     id: string,
     patch: UpdateLessonDeliveryRecord,
