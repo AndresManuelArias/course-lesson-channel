@@ -61,7 +61,7 @@ Por cada inscripción ACTIVE elegible hoy:
 |  | 5. Implementar reglas puras: elegibilidad, read-gate, completado, idempotencia. | Reglas en `domain/rules` con tests unitarios. | `backend` | HU-06/07/08 | Completado |
 |  | 6. Definir puertos `in/out` y casos de uso CRUD/listado. | Interfaces + use cases en `application/`. | `backend` | HU-01..04 | Completado |
 |  | 7. Implementar `RunDailyLessonsCron` y `MarkDeliveryRead` según pseudocódigo. | Use cases con tests de comportamiento. | `backend` | HU-05..08 | Completado |
-|  | 8. Revisión de pureza de dominio y dirección de dependencias. | Reporte de hallazgos/correcciones. | `arquitecto` + `revisor` | Arquitectura | Pendiente |
+|  | 8. Revisión de pureza de dominio y dirección de dependencias. | Reporte de hallazgos/correcciones. | `arquitecto` + `revisor` | Arquitectura | Completado (hallazgos) |
 | **F2. Persistencia e integraciones** | 9. Definir esquema ORM y migraciones (users, courses, lessons, enrollments, lesson_deliveries). | Esquema + migración inicial (SQLite dev). | `backend` | Modelo | Pendiente |
 |  | 10. Agregar restricciones: `users.whatsapp_phone` único, `lessons(course_id,order_index)` único, idempotencia de entrega (única por `enrollment_id,lesson_id,scheduled_for_date`). | Constraints/índices en DB. | `backend` | HU-02/08 | Pendiente |
 |  | 11. Implementar repositorios Prisma/Drizzle. | Repos concretos + tests de integración. | `backend` | HU-01..04 | Pendiente |
