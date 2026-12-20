@@ -14,6 +14,23 @@ pnpm dev
 bun dev
 ```
 
+## data base run verification
+
+```bash
+npm run db:generate 
+npm run db:migrate -- --name init 
+
+```
+## verification test
+```bash
+
+npm run lint 
+npm test
+npm run typecheck 
+```
+
+
+
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
