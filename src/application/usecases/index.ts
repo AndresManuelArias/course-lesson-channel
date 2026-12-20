@@ -6,3 +6,5 @@ export * from "./list-lessons-by-course";
 export * from "./register-user";
 export * from "./enroll-user-in-course";
 export * from "./list-deliveries";
+export * from "./run-daily-lessons-cron";
+export * from "./mark-delivery-read";
