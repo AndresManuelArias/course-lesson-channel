@@ -73,6 +73,16 @@ const makeDelivery = (overrides: Partial<LessonDelivery> = {}): LessonDelivery =
   ...overrides,
 });
 
+const makePendingDelivery = (overrides: Partial<LessonDelivery> = {}): LessonDelivery =>
+  makeDelivery({
+    status: LessonDeliveryStatus.PENDING,
+    sent_at: null,
+    viewed_at: null,
+    provider_message_id: null,
+    error_message: null,
+    ...overrides,
+  });
+
 function makeRepos(overrides?: {
   enrollments?: Partial<EnrollmentRepositoryPort>;
   lessons?: Partial<LessonRepositoryPort>;
@@ -107,7 +117,8 @@ function makeRepos(overrides?: {
     listByEnrollmentId: vi.fn(),
     listByUserId: vi.fn(),
     create: vi.fn().mockImplementation(async (r) => makeDelivery({ ...r })),
-    update: vi.fn().mockImplementation(async (_id, patch) => makeDelivery({ ...(patch as Partial<LessonDelivery>) })),
+    claimForSend: vi.fn().mockResolvedValue({ delivery: makePendingDelivery({ id: "del-claim" }), claimed: true }),
+    update: vi.fn().mockImplementation(async (id, patch) => makeDelivery({ id, ...(patch as Partial<LessonDelivery>) })),
     ...overrides?.deliveries,
   };
 
@@ -128,10 +139,19 @@ function makeRepos(overrides?: {
 }
 
 describe("RunDailyLessonsCronUseCase", () => {
-  it("sends first lesson (order 1) and records SENT delivery (HU-05)", async () => {
+  it("sends first lesson (order 1), records SENT delivery, and advances enrollment pointer (HU-05)", async () => {
     const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
       enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment({ current_order_index: 1 })]) },
       lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })) },
+      deliveries: {
+        claimForSend: vi.fn().mockResolvedValue({
+          delivery: makePendingDelivery({ id: "del-new" }),
+          claimed: true,
+        }),
+        update: vi.fn().mockImplementation(async (id, patch) =>
+          makeDelivery({ id, status: LessonDeliveryStatus.SENT, ...(patch as Partial<LessonDelivery>) }),
+        ),
+      },
     });
 
     const uc = new RunDailyLessonsCronUseCase(
@@ -155,22 +175,25 @@ describe("RunDailyLessonsCronUseCase", () => {
       caption: "Hola",
     });
 
-    expect(deliveries.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "del-new",
-        enrollment_id: "enr-1",
-        lesson_id: "lesson-1",
-        scheduled_for_date: scheduledForDate,
-        status: LessonDeliveryStatus.SENT,
-        sent_at: fixedNow,
-        viewed_at: null,
-        provider_message_id: "wamid-123",
-        error_message: null,
-      }),
-    );
+    expect(deliveries.claimForSend).toHaveBeenCalledWith({
+      id: "del-new",
+      user_id: "user-1",
+      enrollment_id: "enr-1",
+      lesson_id: "lesson-1",
+      scheduled_for_date: scheduledForDate,
+      created_at: fixedNow,
+    });
+
+    expect(deliveries.update).toHaveBeenCalledWith("del-new", {
+      status: LessonDeliveryStatus.SENT,
+      sent_at: fixedNow,
+      provider_message_id: "wamid-123",
+      error_message: null,
+    });
 
     expect(enrollments.update).toHaveBeenCalledWith("enr-1", {
       last_sent_at: fixedNow,
+      current_order_index: 2,
     });
 
     expect(result.sent).toBe(1);
@@ -219,6 +242,7 @@ describe("RunDailyLessonsCronUseCase", () => {
     const result = await uc.execute({ scheduledForDate });
 
     expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+    expect(deliveries.claimForSend).not.toHaveBeenCalled();
     expect(deliveries.create).not.toHaveBeenCalled();
     expect(result.sent).toBe(0);
     expect(result.skipped).toBe(1);
@@ -229,12 +253,21 @@ describe("RunDailyLessonsCronUseCase", () => {
   });
 
   it("skips when a successful delivery already exists for same day (idempotent cron, HU-08)", async () => {
-    const existing = makeDelivery({ status: LessonDeliveryStatus.SENT });
+    const existing = makeDelivery({
+      id: "del-1",
+      status: LessonDeliveryStatus.SENT,
+      sent_at: fixedNow,
+      lesson_id: "lesson-1",
+    });
     const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
-      enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment({ current_order_index: 1 })]) },
-      lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })) },
+      enrollments: {
+        listActive: vi.fn().mockResolvedValue([
+          makeEnrollment({ current_order_index: 1, last_sent_at: fixedNow }),
+        ]),
+      },
+      lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ id: "lesson-1", order_index: 1 })) },
       deliveries: {
-        findByEnrollmentLessonAndScheduledDate: vi.fn().mockResolvedValue(existing),
+        claimForSend: vi.fn().mockResolvedValue({ delivery: existing, claimed: false }),
       },
     });
 
@@ -253,9 +286,86 @@ describe("RunDailyLessonsCronUseCase", () => {
     expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
     expect(deliveries.create).not.toHaveBeenCalled();
     expect(deliveries.update).not.toHaveBeenCalled();
+    // no duplicate send; pointer is stale in this setup so self-heal may advance it (covered explicitly below)
     expect(result.results[0]).toMatchObject({
       outcome: "SKIPPED_ALREADY_SENT",
       deliveryId: "del-1",
+    });
+  });
+
+  it("self-heals stale pointer when delivery is already SENT but enrollment.current_order_index was not advanced", async () => {
+    const existing = makeDelivery({
+      id: "del-sent",
+      status: LessonDeliveryStatus.SENT,
+      sent_at: fixedNow,
+      lesson_id: "lesson-1",
+    });
+    const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+      enrollments: {
+        listActive: vi.fn().mockResolvedValue([
+          makeEnrollment({ current_order_index: 1, last_sent_at: null }),
+        ]),
+      },
+      lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ id: "lesson-1", order_index: 1 })) },
+      deliveries: {
+        claimForSend: vi.fn().mockResolvedValue({ delivery: existing, claimed: false }),
+      },
+    });
+
+    const uc = new RunDailyLessonsCronUseCase(
+      enrollments,
+      lessons,
+      deliveries,
+      users,
+      whatsapp,
+      makeClock(),
+      makeIds(["unused"]),
+    );
+
+    const result = await uc.execute({ scheduledForDate });
+
+    expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+    expect(deliveries.update).not.toHaveBeenCalled();
+    expect(enrollments.update).toHaveBeenCalledWith("enr-1", {
+      current_order_index: 2,
+      last_sent_at: fixedNow,
+    });
+    expect(result.results[0]).toMatchObject({
+      outcome: "SKIPPED_ALREADY_SENT",
+      deliveryId: "del-sent",
+      lessonId: "lesson-1",
+    });
+  });
+
+  it("skips safely when another worker owns an in-flight PENDING claim (no double-send)", async () => {
+    const pending = makePendingDelivery({ id: "del-pending" });
+    const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+      enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment({ current_order_index: 1 })]) },
+      lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })) },
+      deliveries: {
+        claimForSend: vi.fn().mockResolvedValue({ delivery: pending, claimed: false }),
+      },
+    });
+
+    const uc = new RunDailyLessonsCronUseCase(
+      enrollments,
+      lessons,
+      deliveries,
+      users,
+      whatsapp,
+      makeClock(),
+      makeIds(["unused"]),
+    );
+
+    const result = await uc.execute({ scheduledForDate });
+
+    expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+    expect(deliveries.update).not.toHaveBeenCalled();
+    expect(enrollments.update).not.toHaveBeenCalled();
+    expect(result.skipped).toBe(1);
+    expect(result.results[0]).toMatchObject({
+      outcome: "SKIPPED_IN_FLIGHT",
+      deliveryId: "del-pending",
     });
   });
 
@@ -281,14 +391,22 @@ describe("RunDailyLessonsCronUseCase", () => {
       status: EnrollmentStatus.COMPLETED,
     });
     expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+    expect(deliveries.claimForSend).not.toHaveBeenCalled();
     expect(result.completed).toBe(1);
     expect(result.results[0].outcome).toBe("COMPLETED_NO_LESSON");
   });
 
-  it("records FAILED delivery and does not mark SENT when provider send fails", async () => {
+  it("records FAILED delivery and does not advance enrollment when provider send fails", async () => {
     const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
       enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment({ current_order_index: 1 })]) },
       lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })) },
+      deliveries: {
+        claimForSend: vi.fn().mockResolvedValue({
+          delivery: makePendingDelivery({ id: "del-fail" }),
+          claimed: true,
+        }),
+        update: vi.fn().mockImplementation(async (id, patch) => makeDelivery({ id, ...(patch as Partial<LessonDelivery>) })),
+      },
       whatsapp: {
         sendLessonMessage: vi.fn().mockRejectedValue(new Error("provider down")),
       },
@@ -306,16 +424,14 @@ describe("RunDailyLessonsCronUseCase", () => {
 
     const result = await uc.execute({ scheduledForDate });
 
-    expect(deliveries.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "del-fail",
-        status: LessonDeliveryStatus.FAILED,
-        sent_at: null,
-        provider_message_id: null,
-        error_message: "provider down",
-      }),
-    );
-    // enrollment.last_sent_at must NOT be updated on failure
+    expect(deliveries.claimForSend).toHaveBeenCalled();
+    expect(deliveries.update).toHaveBeenCalledWith("del-fail", {
+      status: LessonDeliveryStatus.FAILED,
+      sent_at: null,
+      provider_message_id: null,
+      error_message: "provider down",
+    });
+    // enrollment must NOT be advanced on failure
     expect(enrollments.update).not.toHaveBeenCalled();
     expect(result.failed).toBe(1);
     expect(result.sent).toBe(0);
@@ -325,20 +441,14 @@ describe("RunDailyLessonsCronUseCase", () => {
     });
   });
 
-  it("retries a previous FAILED delivery (failed is not a successful send)", async () => {
-    const failedExisting = makeDelivery({
-      id: "del-prev",
-      status: LessonDeliveryStatus.FAILED,
-      sent_at: null,
-      provider_message_id: null,
-      error_message: "old error",
-    });
+  it("retries a previous FAILED delivery when claim reclaims it (failed is not a successful send)", async () => {
+    const reclaimedPending = makePendingDelivery({ id: "del-prev" }); // port reclaimed FAILED -> PENDING
     const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
       enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment({ current_order_index: 1 })]) },
       lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })) },
       deliveries: {
-        findByEnrollmentLessonAndScheduledDate: vi.fn().mockResolvedValue(failedExisting),
-        update: vi.fn().mockResolvedValue({ ...failedExisting, status: LessonDeliveryStatus.SENT }),
+        claimForSend: vi.fn().mockResolvedValue({ delivery: reclaimedPending, claimed: true }),
+        update: vi.fn().mockImplementation(async (id, patch) => makeDelivery({ id, ...(patch as Partial<LessonDelivery>) })),
       },
     });
 
@@ -361,6 +471,10 @@ describe("RunDailyLessonsCronUseCase", () => {
       sent_at: fixedNow,
       provider_message_id: "wamid-123",
       error_message: null,
+    });
+    expect(enrollments.update).toHaveBeenCalledWith("enr-1", {
+      last_sent_at: fixedNow,
+      current_order_index: 2,
     });
     expect(result.sent).toBe(1);
   });

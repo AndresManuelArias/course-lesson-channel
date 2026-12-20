@@ -65,6 +65,7 @@ function makeRepos(overrides?: {
     listByEnrollmentId: vi.fn(),
     listByUserId: vi.fn(),
     create: vi.fn(),
+    claimForSend: vi.fn(),
     update: vi.fn().mockImplementation(async (_id, patch) =>
       makeDelivery({ ...(patch as Partial<LessonDelivery>) }),
     ),

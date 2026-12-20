@@ -2,11 +2,15 @@
  * Delivery status for a lesson sent to a user.
  *
  * Confirmed by pseudocode/HU: SENT, DELIVERED.
- * FAILED is included as a forward-compatible, pending-decision option (see plan F2/F3
- * open decision on retry policy) so adapters can record send failures without
- * overloading SENT. It is NOT treated as "delivered" by idempotency rules.
+ * PENDING is an in-flight claim state used to prevent double-send races: a worker
+ * atomically claims the idempotency key before calling WhatsApp, then transitions to
+ * SENT or FAILED. Adapters must enforce the claim atomically (F2 DB constraint/tx).
+ * FAILED is included as a forward-compatible option (see plan F2/F3 retry policy)
+ * so adapters can record send failures without overloading SENT. It is NOT treated
+ * as "delivered" by idempotency rules.
  */
 export const LessonDeliveryStatus = {
+  PENDING: "PENDING",
   SENT: "SENT",
   DELIVERED: "DELIVERED",
   FAILED: "FAILED",

@@ -2,7 +2,6 @@ import { LessonDeliveryStatus } from "@/domain/entities";
 import type {
   Enrollment,
   Lesson,
-  LessonDelivery,
   ScheduledDate,
 } from "@/domain/entities";
 import {
@@ -37,6 +36,7 @@ export interface RunDailyLessonsCronInput {
 export type RunDailyLessonsCronOutcome =
   | "SENT"
   | "SKIPPED_ALREADY_SENT"
+  | "SKIPPED_IN_FLIGHT"
   | "SKIPPED_READ_GATE"
   | "SKIPPED_MISSING_USER"
   | "SKIPPED_INACTIVE"
@@ -71,9 +71,14 @@ export interface RunDailyLessonsCronResult {
  * an application/infrastructure concern handled by the scheduler/handler that
  * selects when to invoke this use case and which scheduledForDate to pass.
  *
- * Idempotency: safe to retry/rerun for the same scheduledForDate; duplicate
- * successful sends (SENT/DELIVERED) are skipped. A previous FAILED attempt for the
- * same key is retried (FAILED is not a successful delivery status).
+ * Idempotency: safe to retry/rerun for the same scheduledForDate. The delivery is
+ * atomically claimed (PENDING) before the WhatsApp send via the repository port so
+ * concurrent/retried cron runs cannot double-send (HU-08). Duplicate successful
+ * sends (SENT/DELIVERED) are skipped; a previous FAILED attempt is reclaimed.
+ *
+ * Progression (HU-05/06/07): on successful send the enrollment pointer advances to
+ * targetOrder + 1. If a previous run crashed after recording SENT but before
+ * advancing the pointer, the next run self-heals the pointer without sending again.
  */
 export class RunDailyLessonsCronUseCase
   implements UseCase<RunDailyLessonsCronInput, RunDailyLessonsCronResult>
@@ -184,31 +189,49 @@ export class RunDailyLessonsCronUseCase
       }
     }
 
-    // Step 3: idempotency - skip if already sent/delivered for same day.
-    const existingDelivery =
-      await this.deliveries.findByEnrollmentLessonAndScheduledDate(
-        enrollment.id,
-        lesson.id,
-        scheduledForDate,
-      );
-
-    if (shouldSkipDuplicateSend(existingDelivery)) {
-      return {
-        ...base,
-        outcome: "SKIPPED_ALREADY_SENT",
-        lessonId: lesson.id,
-        deliveryId: existingDelivery?.id,
-      };
-    }
-
-    // Step 4: send via WhatsApp.
+    // Load user before claiming so a missing user does not leave a stuck PENDING claim.
     const user = await this.users.findById(enrollment.user_id);
     if (!user) {
       return { ...base, outcome: "SKIPPED_MISSING_USER", lessonId: lesson.id };
     }
 
+    // Step 3: atomically claim idempotency key before sending (HU-08 race mitigation).
     const now = this.clock.now();
+    const claim = await this.deliveries.claimForSend({
+      id: this.ids.generate(),
+      user_id: enrollment.user_id,
+      enrollment_id: enrollment.id,
+      lesson_id: lesson.id,
+      scheduled_for_date: scheduledForDate,
+      created_at: now,
+    });
 
+    if (!claim.claimed) {
+      if (shouldSkipDuplicateSend(claim.delivery)) {
+        // Self-heal: delivery was sent but pointer was not advanced (crash/partial failure).
+        await this.healEnrollmentPointerIfStale(
+          enrollment,
+          targetOrder,
+          claim.delivery.sent_at ?? now,
+        );
+        return {
+          ...base,
+          outcome: "SKIPPED_ALREADY_SENT",
+          lessonId: lesson.id,
+          deliveryId: claim.delivery.id,
+        };
+      }
+
+      // PENDING (in-flight by another worker) or unexpected non-claimable state: skip safely.
+      return {
+        ...base,
+        outcome: "SKIPPED_IN_FLIGHT",
+        lessonId: lesson.id,
+        deliveryId: claim.delivery.id,
+      };
+    }
+
+    // Step 4: send via WhatsApp (only claim owner reaches this point).
     try {
       const sendResult = await this.whatsapp.sendLessonMessage({
         toPhone: user.whatsapp_phone,
@@ -219,88 +242,57 @@ export class RunDailyLessonsCronUseCase
         caption: lesson.caption,
       });
 
-      const delivery = await this.upsertDelivery({
-        existing: existingDelivery,
-        enrollment,
-        lesson,
-        scheduledForDate,
-        now,
+      const sentAt = this.clock.now();
+      const updatedDelivery = await this.deliveries.update(claim.delivery.id, {
         status: LessonDeliveryStatus.SENT,
-        sentAt: now,
-        providerMessageId: sendResult.providerMessageId,
-        errorMessage: null,
+        sent_at: sentAt,
+        provider_message_id: sendResult.providerMessageId,
+        error_message: null,
       });
 
+      // Advance pointer after a successful send (HU-05/06/07). Pointer moves to next lesson.
       await this.enrollments.update(enrollment.id, {
-        last_sent_at: now,
+        last_sent_at: sentAt,
+        current_order_index: targetOrder + 1,
       });
 
       return {
         ...base,
         outcome: "SENT",
         lessonId: lesson.id,
-        deliveryId: delivery.id,
+        deliveryId: (updatedDelivery ?? claim.delivery).id,
       };
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
 
-      const delivery = await this.upsertDelivery({
-        existing: existingDelivery,
-        enrollment,
-        lesson,
-        scheduledForDate,
-        now,
+      const failedDelivery = await this.deliveries.update(claim.delivery.id, {
         status: LessonDeliveryStatus.FAILED,
-        sentAt: null,
-        providerMessageId: null,
-        errorMessage,
+        sent_at: null,
+        provider_message_id: null,
+        error_message: errorMessage,
       });
 
       return {
         ...base,
         outcome: "FAILED_SEND",
         lessonId: lesson.id,
-        deliveryId: delivery.id,
+        deliveryId: (failedDelivery ?? claim.delivery).id,
         errorMessage,
       };
     }
   }
 
-  private async upsertDelivery(params: {
-    existing: LessonDelivery | null;
-    enrollment: Enrollment;
-    lesson: Lesson;
-    scheduledForDate: ScheduledDate;
-    now: Date;
-    status: LessonDeliveryStatus;
-    sentAt: Date | null;
-    providerMessageId: string | null;
-    errorMessage: string | null;
-  }): Promise<LessonDelivery> {
-    if (params.existing) {
-      const updated = await this.deliveries.update(params.existing.id, {
-        status: params.status,
-        sent_at: params.sentAt,
-        provider_message_id: params.providerMessageId,
-        error_message: params.errorMessage,
-      });
-      // Defensive fallback: should not happen if repo is consistent.
-      return updated ?? params.existing;
-    }
+  private async healEnrollmentPointerIfStale(
+    enrollment: Enrollment,
+    targetOrder: number,
+    sentAt: Date,
+  ): Promise<void> {
+    if (enrollment.current_order_index !== targetOrder) return;
 
-    return this.deliveries.create({
-      id: this.ids.generate(),
-      user_id: params.enrollment.user_id,
-      enrollment_id: params.enrollment.id,
-      lesson_id: params.lesson.id,
-      scheduled_for_date: params.scheduledForDate,
-      status: params.status,
-      sent_at: params.sentAt,
-      viewed_at: null,
-      provider_message_id: params.providerMessageId,
-      error_message: params.errorMessage,
-      created_at: params.now,
+    await this.enrollments.update(enrollment.id, {
+      current_order_index: targetOrder + 1,
+      last_sent_at: enrollment.last_sent_at ?? sentAt,
     });
   }
 }

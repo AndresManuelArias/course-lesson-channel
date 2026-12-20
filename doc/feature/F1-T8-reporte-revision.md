@@ -56,3 +56,8 @@ Referencias: `doc/pseudocódigo.md`, HU-05..08/HU-10, `doc/tree.md`, `doc/uml/pa
 
 ## Recomendación (siguiente paso)
 Antes de F2/F3, aplicar correcciones HIGH 1-2 (y tests) sobre F1.7; tratar 3-5 en F2/F3 según corresponda (atomicidad repo/DB, contrato de scheduler). 
+
+## Estado de corrección
+- **HIGH 1 corregido** (`run-daily-lessons-cron.ts`): en envío exitoso se actualiza `last_sent_at` + `current_order_index = targetOrder + 1`. Se agregó self-heal: si ya existe delivery `SENT/DELIVERED` para la misma clave pero el puntero quedó stale, se avanza puntero sin reenviar.
+- **HIGH 2 mitigado en capa application/port** (`lesson-delivery-repository.port.ts`, `run-daily-lessons-cron.ts`, `lesson-delivery.ts`): se introdujo `claimForSend` (claim atómico antes de enviar) y estado `PENDING` (in-flight). Solo el owner del claim llama a WhatsApp; `PENDING` existente => skip seguro; `FAILED` reclamable para retry. La atomicidad real queda para implementación DB en F2 (unique constraint + INSERT ON CONFLICT/tx).
+- Verificación: `npm run lint` ✅, `npm test` ✅ (6 archivos, 45 tests), `npm run typecheck` ✅.

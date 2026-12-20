@@ -329,6 +329,7 @@ describe("application use cases (F1.6)", () => {
       listByEnrollmentId: vi.fn().mockResolvedValue([makeDelivery()]),
       listByUserId: vi.fn(),
       create: vi.fn(),
+      claimForSend: vi.fn(),
       update: vi.fn(),
     };
     const enrollments: EnrollmentRepositoryPort = {
