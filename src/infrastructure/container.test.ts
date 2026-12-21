@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AppConfig } from "@/infrastructure/config";
 import { createContainer, createWhatsAppPort } from "./container";
+import { BaileysAdapter } from "@/adapters/whatsapp/baileys-adapter";
 import { LocalSimulatorAdapter } from "@/adapters/whatsapp/local-simulator-adapter";
 import { MetaCloudAdapter } from "@/adapters/whatsapp/meta-cloud-adapter";
 import type {
@@ -28,6 +29,7 @@ function baseConfig(overrides: Partial<AppConfig> = {}): AppConfig {
         verifyToken: "",
         appSecret: "",
       },
+      baileys: { authDir: ".data/test-whatsapp-auth" },
     },
     cron: { secret: "test-secret" },
     ...overrides,
@@ -52,11 +54,32 @@ describe("createWhatsAppPort", () => {
             verifyToken: "verify",
             appSecret: "",
           },
+          baileys: { authDir: ".data/test-whatsapp-auth" },
         },
       }),
     );
 
     expect(port).toBeInstanceOf(MetaCloudAdapter);
+  });
+
+  it("selects BaileysAdapter when provider is baileys", () => {
+    const port = createWhatsAppPort(
+      baseConfig({
+        whatsapp: {
+          provider: "baileys",
+          meta: {
+            accessToken: "",
+            phoneNumberId: "",
+            apiVersion: "v20.0",
+            verifyToken: "",
+            appSecret: "",
+          },
+          baileys: { authDir: ".data/test-whatsapp-auth" },
+        },
+      }),
+    );
+
+    expect(port).toBeInstanceOf(BaileysAdapter);
   });
 
   it("fails clearly when meta provider is selected without required credentials", () => {
@@ -72,6 +95,7 @@ describe("createWhatsAppPort", () => {
               verifyToken: "",
               appSecret: "",
             },
+            baileys: { authDir: ".data/test-whatsapp-auth" },
           },
         }),
       ),

@@ -14,7 +14,7 @@ if (typeof window !== "undefined") {
   );
 }
 
-export const WHATSAPP_PROVIDERS = ["local", "meta"] as const;
+export const WHATSAPP_PROVIDERS = ["local", "meta", "baileys"] as const;
 export type WhatsAppProvider = (typeof WHATSAPP_PROVIDERS)[number];
 
 export type MetaWhatsAppConfig = {
@@ -28,6 +28,11 @@ export type MetaWhatsAppConfig = {
   verifyToken: string;
   /** App secret used to validate X-Hub-Signature-256 (optional but recommended). */
   appSecret: string;
+};
+
+export type BaileysWhatsAppConfig = {
+  /** Directory for the linked-device authentication state. */
+  authDir: string;
 };
 
 export type AppConfig = {
@@ -46,6 +51,8 @@ export type AppConfig = {
     provider: WhatsAppProvider;
     /** Meta Cloud API config (used only when provider=meta). */
     meta: MetaWhatsAppConfig;
+    /** Baileys linked-device config (used only when provider=baileys). */
+    baileys: BaileysWhatsAppConfig;
   };
   cron: {
     /** Shared secret protecting the daily-lessons cron endpoint. */
@@ -125,6 +132,12 @@ export function readEnv(source: EnvSource = process.env): AppConfig {
     appSecret: readString(source, "WHATSAPP_META_APP_SECRET"),
   };
 
+  const baileys: BaileysWhatsAppConfig = {
+    authDir: readString(source, "WHATSAPP_BAILEYS_AUTH_DIR", {
+      defaultValue: ".data/whatsapp-baileys-auth",
+    }),
+  };
+
   if (provider === "meta") {
     const requiredMeta: Array<[keyof MetaWhatsAppConfig, string]> = [
       ["accessToken", "WHATSAPP_META_ACCESS_TOKEN"],
@@ -144,7 +157,7 @@ export function readEnv(source: EnvSource = process.env): AppConfig {
   const config: AppConfig = {
     nodeEnv,
     db: { url: databaseUrl },
-    whatsapp: { provider, meta },
+    whatsapp: { provider, meta, baileys },
     cron: { secret: cronSecret },
   };
 

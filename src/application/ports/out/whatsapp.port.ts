@@ -19,9 +19,12 @@ export interface WhatsAppSendResult {
 }
 
 /**
- * Out port: WhatsApp delivery provider (simulator or Meta Cloud API).
+ * Out port: WhatsApp delivery provider (simulator, Meta Cloud API, or Baileys).
  * Implementations must only handle transport; business rules stay in use cases/domain.
  */
 export interface WhatsAppPort {
   sendLessonMessage(message: WhatsAppLessonMessage): Promise<WhatsAppSendResult>;
+  setReadReceiptHandler?(
+    handler: (providerMessageId: string) => Promise<void>,
+  ): void;
 }

@@ -49,6 +49,29 @@ SELECT * FROM users;
 .quit
 ```
 
+## Integración de WhatsApp con Baileys
+
+El proveedor `baileys` conecta una cuenta de WhatsApp mediante un dispositivo
+vinculado. Para emparejarlo, configura en `.env`:
+
+```env
+WHATSAPP_PROVIDER="baileys"
+WHATSAPP_BAILEYS_AUTH_DIR=".data/whatsapp-baileys-auth"
+```
+
+Luego ejecuta el comando y escanea el QR desde WhatsApp → Dispositivos
+vinculados:
+
+```bash
+npm run whatsapp:login
+```
+
+Al terminar, inicia la aplicación con `npm run dev`. La sesión queda guardada
+en la carpeta configurada; no compartas ni subas esos archivos al repositorio.
+En producción, usa almacenamiento persistente y una sola instancia con esa
+sesión. Baileys se conecta mediante WhatsApp Web (no es la API oficial de Meta);
+usa esta integración solo para destinatarios que hayan dado su consentimiento.
+
 ## verification test
 ```bash
 

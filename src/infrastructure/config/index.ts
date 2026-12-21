@@ -7,4 +7,9 @@ export {
   WHATSAPP_PROVIDERS,
 } from "./env";
 
-export type { AppConfig, MetaWhatsAppConfig, WhatsAppProvider } from "./env";
+export type {
+  AppConfig,
+  BaileysWhatsAppConfig,
+  MetaWhatsAppConfig,
+  WhatsAppProvider,
+} from "./env";

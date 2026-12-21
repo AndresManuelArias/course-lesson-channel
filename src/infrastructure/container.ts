@@ -26,6 +26,7 @@ import { PrismaUserRepository } from "@/adapters/persistence/prisma-user-reposit
 
 import { LocalSimulatorAdapter } from "@/adapters/whatsapp/local-simulator-adapter";
 import { MetaCloudAdapter } from "@/adapters/whatsapp/meta-cloud-adapter";
+import { BaileysAdapter } from "@/adapters/whatsapp/baileys-adapter";
 
 import type {
   ClockPort,
@@ -113,6 +114,8 @@ export function createWhatsAppPort(config: AppConfig): WhatsAppPort {
       }
       return new MetaCloudAdapter({ accessToken, phoneNumberId, apiVersion });
     }
+    case "baileys":
+      return new BaileysAdapter(config.whatsapp.baileys);
     default: {
       // Exhaustiveness guard - config should never allow this.
       const neverProvider: never = config.whatsapp.provider;
@@ -131,7 +134,6 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
 
   const clock = deps.clock ?? new SystemClock();
   const ids = deps.ids ?? new CryptoIdGenerator();
-  const whatsapp = deps.whatsapp ?? createWhatsAppPort(config);
 
   const courses = deps.courseRepository ?? new PrismaCourseRepository(db);
   const lessons = deps.lessonRepository ?? new PrismaLessonRepository(db);
@@ -140,6 +142,26 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
     deps.enrollmentRepository ?? new PrismaEnrollmentRepository(db);
   const deliveries =
     deps.lessonDeliveryRepository ?? new PrismaLessonDeliveryRepository(db);
+  const markDeliveryRead = new MarkDeliveryReadUseCase(
+    deliveries,
+    lessons,
+    enrollments,
+    clock,
+  );
+  const whatsapp = deps.whatsapp ?? createWhatsAppPort(config);
+
+  whatsapp.setReadReceiptHandler?.(async (providerMessageId) => {
+    const delivery =
+      await deliveries.findByProviderMessageId(providerMessageId);
+    if (!delivery) {
+      console.info("[whatsapp] read receipt ignored for unknown message", {
+        providerMessageId,
+      });
+      return;
+    }
+
+    await markDeliveryRead.execute({ deliveryId: delivery.id });
+  });
 
   const useCases: AppUseCases = {
     createCourse: new CreateCourseUseCase(courses, ids, clock),
@@ -169,12 +191,7 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
       clock,
       ids,
     ),
-    markDeliveryRead: new MarkDeliveryReadUseCase(
-      deliveries,
-      lessons,
-      enrollments,
-      clock,
-    ),
+    markDeliveryRead,
   };
 
   return { config, useCases, deliveryLookup: deliveries };
