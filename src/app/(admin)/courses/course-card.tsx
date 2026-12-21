@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import {
@@ -118,9 +119,17 @@ export function CourseCard({ course }: { course: CourseCardData }) {
         </div>
 
         <div className="course-actions">
+          <Link
+            className="btn btn-secondary btn-sm"
+            href={`/courses/${course.id}/lessons`}
+            onClick={() => playUiSound("tap")}
+          >
+            Lecciones
+          </Link>
+
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-ghost btn-sm"
             onClick={() => {
               setEditing((v) => !v);
               setFeedback(null);
