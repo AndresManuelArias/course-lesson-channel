@@ -17,10 +17,12 @@ import type {
   WhatsAppPort,
   WhatsAppSendResult,
   WhatsAppTestMessageResult,
+  WhatsAppTestMessageStatus,
 } from "@/application/ports/out";
 import { buildLessonText } from "./meta-cloud-adapter";
 
 const CONNECT_TIMEOUT_MS = 60_000;
+const MAX_TRACKED_TEST_MESSAGES = 50;
 
 const baileysLogger = pino({ level: "silent" });
 
@@ -44,6 +46,8 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
   private status: WhatsAppChannelStatus = "disconnected";
   private latestQr: string | null = null;
   private channelUser: WhatsAppChannelUser | null = null;
+  private readonly testMessages = new Map<string, WhatsAppTestMessageStatus>();
+  private testMessageOrder: string[] = [];
 
   constructor(config: BaileysAdapterConfig) {
     this.authDir = resolve(config.authDir);
@@ -61,6 +65,9 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
       status: this.status,
       qr: this.latestQr,
       user: this.channelUser,
+      recentTestMessages: this.testMessageOrder
+        .map((id) => this.testMessages.get(id))
+        .filter((m): m is WhatsAppTestMessageStatus => m !== undefined),
     };
   }
 
@@ -87,12 +94,20 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
       throw new Error("Baileys connection closed before sending the message.");
     }
 
-    const jid = `${normalizeBaileysRecipient(toPhone)}@s.whatsapp.net`;
+    const normalizedRecipient = normalizeBaileysRecipient(toPhone);
+    const jid = `${normalizedRecipient}@s.whatsapp.net`;
     const sentMessage = await socket.sendMessage(jid, { text: trimmed });
     const providerMessageId = sentMessage?.key.id;
     if (!providerMessageId) {
       throw new Error("Baileys did not return a message ID for the send.");
     }
+
+    this.recordTestMessage({
+      providerMessageId,
+      toPhone: normalizedRecipient,
+      sentAt: new Date().toISOString(),
+      readAt: null,
+    });
 
     return { providerMessageId, providerStatus: "sent" };
   }
@@ -286,6 +301,9 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
     socket.ev.on("message-receipt.update", (updates) => {
       for (const { key, receipt } of updates) {
         if (!key.fromMe || !key.id || !receipt.readTimestamp) continue;
+
+        this.markTestMessageRead(key.id, receipt.readTimestamp);
+
         const handler = this.readReceiptHandler;
         if (handler) {
           void handler(key.id).catch((error: unknown) => {
@@ -335,6 +353,24 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
 
   private rejectConnectionWaiter(error: Error): void {
     this.connectionWaiter?.reject(error);
+  }
+
+  private recordTestMessage(message: WhatsAppTestMessageStatus): void {
+    this.testMessages.set(message.providerMessageId, message);
+    this.testMessageOrder.push(message.providerMessageId);
+    while (this.testMessageOrder.length > MAX_TRACKED_TEST_MESSAGES) {
+      const oldest = this.testMessageOrder.shift();
+      if (oldest) this.testMessages.delete(oldest);
+    }
+  }
+
+  private markTestMessageRead(providerMessageId: string, readTimestamp: unknown): void {
+    const existing = this.testMessages.get(providerMessageId);
+    if (!existing || existing.readAt) return;
+    this.testMessages.set(providerMessageId, {
+      ...existing,
+      readAt: toIsoTimestamp(readTimestamp),
+    });
   }
 }
 
@@ -424,6 +460,24 @@ function getDisconnectStatusCode(error: unknown): number | undefined {
 
 function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
+}
+
+function toIsoTimestamp(value: unknown): string {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    const ms = value > 1_000_000_000_000 ? value : value * 1000;
+    return new Date(ms).toISOString();
+  }
+  if (value && typeof value === "object" && value !== null && "toNumber" in value) {
+    const maybe = (value as { toNumber?: unknown }).toNumber;
+    if (typeof maybe === "function") {
+      const n = maybe.call(value);
+      if (typeof n === "number" && Number.isFinite(n) && n > 0) {
+        const ms = n > 1_000_000_000_000 ? n : n * 1000;
+        return new Date(ms).toISOString();
+      }
+    }
+  }
+  return new Date().toISOString();
 }
 
 function extractChannelUser(socket: WASocket): WhatsAppChannelUser | null {

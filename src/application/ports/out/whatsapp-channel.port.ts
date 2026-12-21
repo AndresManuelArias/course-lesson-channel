@@ -17,11 +17,20 @@ export type WhatsAppChannelSnapshot = {
   qr: string | null;
   /** Optional connected WhatsApp account info. */
   user: WhatsAppChannelUser | null;
+  /** Recent test messages sent through this channel (in-memory, newest last). */
+  recentTestMessages?: WhatsAppTestMessageStatus[];
 };
 
 export type WhatsAppTestMessageResult = {
   providerMessageId: string;
   providerStatus?: string;
+};
+
+export type WhatsAppTestMessageStatus = {
+  providerMessageId: string;
+  toPhone: string;
+  sentAt: string;
+  readAt: string | null;
 };
 
 /**

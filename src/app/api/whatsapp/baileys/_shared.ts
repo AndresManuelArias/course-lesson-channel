@@ -58,6 +58,7 @@ export async function snapshotToResponse(
   qr: string | null;
   qrDataUrl: string | null;
   user: WhatsAppChannelSnapshot["user"];
+  recentTestMessages: NonNullable<WhatsAppChannelSnapshot["recentTestMessages"]>;
 }> {
   let qrDataUrl: string | null = null;
   if (snapshot.qr) {
@@ -79,6 +80,7 @@ export async function snapshotToResponse(
     qr: snapshot.qr,
     qrDataUrl,
     user: snapshot.user,
+    recentTestMessages: snapshot.recentTestMessages ?? [],
   };
 }
 

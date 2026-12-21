@@ -19,12 +19,20 @@ type ChannelStatus =
   | "logged_out"
   | "unsupported";
 
+type TestMessageStatus = {
+  providerMessageId: string;
+  toPhone: string;
+  sentAt: string;
+  readAt: string | null;
+};
+
 type ChannelSnapshot = {
   provider?: string;
   status: ChannelStatus;
   qr: string | null;
   qrDataUrl: string | null;
   user: { id?: string; name?: string } | null;
+  recentTestMessages?: TestMessageStatus[];
   message?: string;
   error?: string;
 };
@@ -33,6 +41,7 @@ type SendResult = {
   ok: boolean;
   message: string;
   tone: "success" | "error";
+  providerMessageId?: string;
 };
 
 const POLL_MS = 2500;
@@ -78,6 +87,25 @@ function shouldPoll(status: ChannelStatus): boolean {
   return status === "connecting" || status === "qr";
 }
 
+function normalizeTestMessages(value: unknown): TestMessageStatus[] {
+  if (!Array.isArray(value)) return [];
+  const out: TestMessageStatus[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r.providerMessageId !== "string" || !r.providerMessageId) continue;
+    if (typeof r.toPhone !== "string") continue;
+    if (typeof r.sentAt !== "string") continue;
+    out.push({
+      providerMessageId: r.providerMessageId,
+      toPhone: r.toPhone,
+      sentAt: r.sentAt,
+      readAt: typeof r.readAt === "string" ? r.readAt : null,
+    });
+  }
+  return out;
+}
+
 function normalizeSnapshot(value: unknown): ChannelSnapshot | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
@@ -107,6 +135,7 @@ function normalizeSnapshot(value: unknown): ChannelSnapshot | null {
     qr: typeof record.qr === "string" ? record.qr : null,
     qrDataUrl: typeof record.qrDataUrl === "string" ? record.qrDataUrl : null,
     user,
+    recentTestMessages: normalizeTestMessages(record.recentTestMessages),
     message: typeof record.message === "string" ? record.message : undefined,
     error: typeof record.error === "string" ? record.error : undefined,
   };
@@ -146,8 +175,13 @@ export function WhatsAppChannelPanel({
   );
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
+  const [trackedTestMessageId, setTrackedTestMessageId] = useState<string | null>(
+    null,
+  );
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const readPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const snapshotRef = useRef<ChannelSnapshot>(snapshot);
   const mountedRef = useRef(true);
 
   const stopPolling = useCallback(() => {
@@ -157,7 +191,15 @@ export function WhatsAppChannelPanel({
     }
   }, []);
 
+  const stopReadPolling = useCallback(() => {
+    if (readPollRef.current) {
+      clearInterval(readPollRef.current);
+      readPollRef.current = null;
+    }
+  }, []);
+
   const applySnapshot = useCallback((next: ChannelSnapshot) => {
+    snapshotRef.current = next;
     setSnapshot(next);
     setStatusError(next.error ?? null);
     if (!shouldPoll(next.status)) {
@@ -221,8 +263,9 @@ export function WhatsAppChannelPanel({
     return () => {
       mountedRef.current = false;
       stopPolling();
+      stopReadPolling();
     };
-  }, [fetchStatus, provider, stopPolling]);
+  }, [fetchStatus, provider, stopPolling, stopReadPolling]);
 
   useEffect(() => {
     if (provider !== "baileys") return;
@@ -232,6 +275,49 @@ export function WhatsAppChannelPanel({
       stopPolling();
     }
   }, [provider, snapshot.status, startPolling, stopPolling]);
+
+  const trackedTestMessage =
+    trackedTestMessageId
+      ? (snapshot.recentTestMessages ?? []).find(
+          (m) => m.providerMessageId === trackedTestMessageId,
+        ) ?? null
+      : null;
+
+  const startReadPolling = useCallback(
+    (messageId: string) => {
+      if (readPollRef.current) return;
+      readPollRef.current = setInterval(() => {
+        const current = snapshotRef.current.recentTestMessages ?? [];
+        const msg = current.find((m) => m.providerMessageId === messageId);
+        if (msg?.readAt) {
+          if (readPollRef.current) {
+            clearInterval(readPollRef.current);
+            readPollRef.current = null;
+          }
+          return;
+        }
+        void fetchStatus("poll");
+      }, POLL_MS);
+    },
+    [fetchStatus],
+  );
+
+  useEffect(() => {
+    if (!trackedTestMessageId) {
+      stopReadPolling();
+      return;
+    }
+    if (trackedTestMessage?.readAt) {
+      stopReadPolling();
+      return;
+    }
+    startReadPolling(trackedTestMessageId);
+  }, [
+    trackedTestMessageId,
+    trackedTestMessage?.readAt,
+    startReadPolling,
+    stopReadPolling,
+  ]);
 
   const handleConnect = async () => {
     setConnecting(true);
@@ -270,6 +356,8 @@ export function WhatsAppChannelPanel({
   const handleSendTest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSendResult(null);
+    setTrackedTestMessageId(null);
+    stopReadPolling();
 
     const userId = selectedUserId.trim();
     const message = testMessage.trim();
@@ -323,11 +411,20 @@ export function WhatsAppChannelPanel({
         data && typeof data.userName === "string" && data.userName
           ? ` (${data.userName})`
           : "";
+      const providerMessageId =
+        data && typeof data.providerMessageId === "string"
+          ? data.providerMessageId
+          : null;
       setSendResult({
         ok: true,
         tone: "success",
         message: `Mensaje de prueba enviado a ${to}${name}.`,
+        providerMessageId: providerMessageId ?? undefined,
       });
+      if (providerMessageId) {
+        setTrackedTestMessageId(providerMessageId);
+        void fetchStatus("poll");
+      }
       playUiSound("success");
     } catch {
       if (!mountedRef.current) return;
@@ -608,6 +705,32 @@ export function WhatsAppChannelPanel({
                 aria-live="polite"
               >
                 <p style={{ margin: 0 }}>{sendResult.message}</p>
+              </div>
+            ) : null}
+
+            {trackedTestMessageId && sendResult?.ok ? (
+              <div
+                className={`notice ${trackedTestMessage?.readAt ? "notice-success" : "notice-info"}`}
+                role="status"
+                aria-live="polite"
+              >
+                <p style={{ margin: 0 }}>
+                  {trackedTestMessage?.readAt ? (
+                    <>
+                      <strong>Leído.</strong> Confirmación recibida el{" "}
+                      {new Date(trackedTestMessage.readAt).toLocaleString()}.
+                    </>
+                  ) : (
+                    <>
+                      <strong>Enviado.</strong> Esperando confirmación de lectura
+                      (read receipt)...
+                    </>
+                  )}
+                </p>
+                <p style={{ margin: "6px 0 0", fontSize: "0.92em", opacity: 0.9 }}>
+                  ID proveedor:{" "}
+                  <code className="delivery-code">{trackedTestMessageId}</code>
+                </p>
               </div>
             ) : null}
           </div>

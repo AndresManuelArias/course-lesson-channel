@@ -18,6 +18,45 @@ function asNonEmptyString(value: unknown): string | null {
 const DEFAULT_TEST_MESSAGE =
   "Hola 👋 Este es un mensaje de prueba de Holy Course Bible (canal Baileys).";
 
+export async function GET(request: Request): Promise<Response> {
+  try {
+    const container = getContainer();
+    if (!isBaileysAdminAuthorized(request, container)) {
+      return unauthorizedResponse();
+    }
+
+    const channel = container.whatsappChannel;
+    if (!channel) {
+      return unsupportedProviderResponse(container.config.whatsapp.provider);
+    }
+
+    const url = new URL(request.url);
+    const messageId = url.searchParams.get("messageId")?.trim();
+    const snapshot = channel.getChannelSnapshot();
+    const recentTestMessages = snapshot.recentTestMessages ?? [];
+
+    if (messageId) {
+      const message = recentTestMessages.find(
+        (m) => m.providerMessageId === messageId,
+      );
+      if (!message) {
+        return Response.json(
+          { error: "Test message not found", messageId },
+          { status: 404 },
+        );
+      }
+      return Response.json({ ok: true, message }, { status: 200 });
+    }
+
+    return Response.json({ ok: true, recentTestMessages }, { status: 200 });
+  } catch (error) {
+    console.error("[whatsapp/baileys/test-send] GET error", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return Response.json({ error: "Internal Server Error" }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request): Promise<Response> {
   try {
     const container = getContainer();
