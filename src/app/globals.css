@@ -1197,3 +1197,18 @@ a {
 .time-picker-wrap .react-time-picker__inputGroup__input::placeholder{color:#c9d2c7}
 .time-picker-wrap .react-time-picker__inputGroup__amPm{color:#f5f7f4;background:#1f2a1f}
 .time-picker-wrap .react-time-picker__clock{background:#1f2a1f;border:1px solid #3a4a3a}
+
+/* react-international-phone dark theme */
+.phone-picker-wrap .react-international-phone-input-container{width:100%;display:flex;gap:8px}
+.phone-picker-wrap .react-international-phone-country-selector-button{height:48px;min-width:72px;border:1px solid #3a4a3a;border-radius:10px;background:#1f2a1f;color:#f5f7f4;padding:0 10px}
+.phone-picker-wrap .react-international-phone-country-selector-button:hover{background:#2f6b4f}
+.phone-picker-wrap .react-international-phone-input,
+.phone-picker-wrap .phone-input-field{height:48px !important;flex:1;border:1px solid #3a4a3a !important;border-radius:10px !important;background:#1f2a1f !important;color:#f5f7f4 !important;padding:0 14px !important;font:inherit !important}
+.phone-picker-wrap .react-international-phone-input:focus,
+.phone-picker-wrap .phone-input-field:focus{outline:2px solid #9fd3b5;outline-offset:2px;border-color:transparent !important}
+.phone-picker-wrap .react-international-phone-country-selector-dropdown{background:#1f2a1f;border:1px solid #3a4a3a;color:#f5f7f4;border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.28);max-height:260px}
+.phone-picker-wrap .react-international-phone-country-selector-dropdown__list-item{color:#f5f7f4}
+.phone-picker-wrap .react-international-phone-country-selector-dropdown__list-item:hover,
+.phone-picker-wrap .react-international-phone-country-selector-dropdown__list-item--selected,
+.phone-picker-wrap .react-international-phone-country-selector-dropdown__list-item--focused{background:#2f6b4f;color:#fff}
+.phone-picker-wrap .react-international-phone-country-selector-dropdown__search-input{background:#243224;color:#f5f7f4;border:1px solid #3a4a3a}

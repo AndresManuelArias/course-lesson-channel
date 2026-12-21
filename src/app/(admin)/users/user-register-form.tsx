@@ -1,7 +1,9 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { PhoneInput, defaultCountries, parseCountry, type CountryIso2 } from "react-international-phone";
+import "react-international-phone/style.css";
 import { registerUserAction, type UserFormState } from "./actions";
 import { playUiSound } from "../sound-ui";
 
@@ -9,6 +11,16 @@ const initialState: UserFormState = {
   status: "idle",
   message: "",
 };
+
+const SPANISH_SPEAKING_ISO2 = new Set<CountryIso2>([
+  "ar", "bo", "cl", "co", "cr", "cu", "do", "ec", "sv", "gq",
+  "gt", "hn", "mx", "ni", "pa", "py", "pe", "pr", "es", "uy", "ve", "us",
+]);
+
+const SPANISH_SPEAKING_COUNTRIES = defaultCountries.filter((country) => {
+  const { iso2 } = parseCountry(country);
+  return SPANISH_SPEAKING_ISO2.has(iso2);
+});
 
 const TIMEZONE_SUGGESTIONS = [
   "America/Bogota",
@@ -43,11 +55,13 @@ function SubmitButton() {
 
 export function UserRegisterForm() {
   const formRef = useRef<HTMLFormElement>(null);
+  const [phone, setPhone] = useState("");
   const [state, formAction] = useActionState<UserFormState, FormData>(
     async (prev, formData) => {
       const result = await registerUserAction(prev, formData);
       if (result.status === "success") {
         formRef.current?.reset();
+        setPhone("");
         // Keep the "active" default checked after reset.
         const active = formRef.current?.elements.namedItem(
           "is_active",
@@ -102,19 +116,24 @@ export function UserRegisterForm() {
               <label className="label" htmlFor="user-phone">
                 Número de WhatsApp <span aria-hidden="true">*</span>
               </label>
-              <input
-                id="user-phone"
-                name="whatsapp_phone"
-                type="tel"
-                className="input"
-                placeholder="Ej. +573001234567"
-                required
-                maxLength={40}
-                autoComplete="tel"
-                inputMode="tel"
-              />
+              <div className="phone-picker-wrap">
+                <PhoneInput
+                  defaultCountry="co"
+                  value={phone}
+                  onChange={(value) => setPhone(value)}
+                  countries={SPANISH_SPEAKING_COUNTRIES}
+                  preferredCountries={["co", "mx", "es", "ar", "pe", "cl"] as CountryIso2[]}
+                  inputProps={{
+                    id: "user-phone",
+                    name: "whatsapp_phone",
+                    required: true,
+                    autoComplete: "tel",
+                    className: "input phone-input-field",
+                  }}
+                />
+              </div>
               <p className="field-help">
-                Incluye el código de país. Debe ser único en el sistema.
+                Selecciona el país (hispanohablantes) e ingresa el número. Debe ser único.
               </p>
             </div>
 
