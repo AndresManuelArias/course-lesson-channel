@@ -183,4 +183,54 @@ describe("createContainer", () => {
     expect(container.useCases.runDailyLessonsCron).toBeDefined();
     expect(container.useCases.markDeliveryRead).toBeDefined();
   });
+
+  it("swaps WhatsApp provider by config when wiring container (local/meta/baileys)", () => {
+    // Prisma client is not exercised by this wiring assertion; repos only store the ref.
+    const fakePrisma = {} as never;
+
+    const local = createContainer({
+      config: baseConfig({ whatsapp: { ...baseConfig().whatsapp, provider: "local" } }),
+      prismaClient: fakePrisma,
+    });
+    expect(local.config.whatsapp.provider).toBe("local");
+    expect(local.whatsappChannel).toBeNull();
+
+    const meta = createContainer({
+      config: baseConfig({
+        whatsapp: {
+          provider: "meta",
+          meta: {
+            accessToken: "token",
+            phoneNumberId: "123456",
+            apiVersion: "v20.0",
+            verifyToken: "verify",
+            appSecret: "",
+          },
+          baileys: { authDir: ".data/test-whatsapp-auth" },
+        },
+      }),
+      prismaClient: fakePrisma,
+    });
+    expect(meta.config.whatsapp.provider).toBe("meta");
+    expect(meta.whatsappChannel).toBeNull();
+
+    const baileys = createContainer({
+      config: baseConfig({
+        whatsapp: {
+          provider: "baileys",
+          meta: {
+            accessToken: "",
+            phoneNumberId: "",
+            apiVersion: "v20.0",
+            verifyToken: "",
+            appSecret: "",
+          },
+          baileys: { authDir: ".data/test-whatsapp-auth" },
+        },
+      }),
+      prismaClient: fakePrisma,
+    });
+    expect(baileys.config.whatsapp.provider).toBe("baileys");
+    expect(baileys.whatsappChannel).toBeInstanceOf(BaileysAdapter);
+  });
 });
