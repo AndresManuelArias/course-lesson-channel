@@ -1,5 +1,8 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { getContainer } from "@/infrastructure/container";
 
@@ -35,6 +38,21 @@ function friendlyError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+function safeFileName(name: string): string {
+  const base = path.basename(name).replace(/[^a-zA-Z0-9._-]/g, "_");
+  return base.length > 80 ? base.slice(-80) : base || "archivo";
+}
+
+async function saveUploadedFile(file: File): Promise<string> {
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const dir = path.join(process.cwd(), "public", "uploads", "lessons");
+  await mkdir(dir, { recursive: true });
+  const fileName = `${Date.now()}-${randomUUID().slice(0, 8)}-${safeFileName(file.name)}`;
+  const fullPath = path.join(dir, fileName);
+  await writeFile(fullPath, bytes);
+  return `/uploads/lessons/${fileName}`;
+}
+
 export async function createLessonAction(
   _prevState: LessonFormState,
   formData: FormData,
@@ -45,9 +63,12 @@ export async function createLessonAction(
   const title = readString(formData, "title");
   const contentTypeRaw = readString(formData, "content_type");
   const orderIndexRaw = readString(formData, "order_index");
-  const mediaUrl = readString(formData, "media_url");
-  const externalUrl = readString(formData, "external_url");
+  const mediaUrlInput = readString(formData, "media_url").trim();
+  const externalUrlInput = readString(formData, "external_url").trim();
   const caption = readString(formData, "caption");
+  const fileValue = formData.get("resource_file");
+  const file =
+    fileValue instanceof File && fileValue.size > 0 ? fileValue : null;
 
   if (!courseId) {
     return { status: "error", message: "Falta el identificador del curso." };
@@ -69,14 +90,36 @@ export async function createLessonAction(
     };
   }
 
+  if (file && contentType !== "link") {
+    const isAudio = file.type.startsWith("audio/");
+    const isVideo = file.type.startsWith("video/");
+    if (contentType === "audio" && !isAudio) {
+      return { status: "error", message: "El archivo seleccionado no es un audio válido." };
+    }
+    if (contentType === "video" && !isVideo) {
+      return { status: "error", message: "El archivo seleccionado no es un video válido." };
+    }
+  }
+
   try {
+    let uploadedUrl: string | null = null;
+    if (file) {
+      uploadedUrl = await saveUploadedFile(file);
+    }
+
+    const mediaUrl =
+      contentType === "link"
+        ? mediaUrlInput || uploadedUrl
+        : uploadedUrl || mediaUrlInput;
+    const externalUrl = externalUrlInput || (contentType === "link" ? uploadedUrl : null);
+
     const lesson = await getContainer().useCases.createLesson.execute({
       course_id: courseId,
       order_index: orderIndex,
       title,
       content_type: contentType,
-      media_url: mediaUrl.trim() ? mediaUrl : null,
-      external_url: externalUrl.trim() ? externalUrl : null,
+      media_url: mediaUrl ? mediaUrl : null,
+      external_url: externalUrl ? externalUrl : null,
       caption: caption.trim() ? caption : null,
     });
 

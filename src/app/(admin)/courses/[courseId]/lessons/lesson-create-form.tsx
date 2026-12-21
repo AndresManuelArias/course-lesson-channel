@@ -65,16 +65,22 @@ export function LessonCreateForm({
   );
 
   const resourceLabel =
-    contentType === "link" ? "URL del enlace" : "URL del archivo (audio/video)";
+    contentType === "link" ? "URL del enlace" : "URL del archivo (opcional)";
   const resourceName = contentType === "link" ? "external_url" : "media_url";
   const resourcePlaceholder =
     contentType === "link"
       ? "https://ejemplo.com/recurso"
-      : "https://... (archivo de audio o video)";
+      : "https://... (o sube un archivo desde tu equipo)";
   const resourceHelp =
     contentType === "link"
       ? "Enlace externo que el alumno abrirá."
-      : "URL del recurso multimedia que se enviará al alumno.";
+      : "Puedes pegar una URL o subir un archivo desde tu equipo.";
+  const fileAccept =
+    contentType === "audio"
+      ? "audio/*"
+      : contentType === "video"
+        ? "video/*"
+        : "audio/*,video/*";
 
   return (
     <section className="panel" aria-labelledby="create-lesson-title">
@@ -156,6 +162,24 @@ export function LessonCreateForm({
                 autoComplete="off"
               />
             </div>
+
+            {contentType !== "link" && (
+              <div className="field">
+                <label className="label" htmlFor="lesson-resource-file">
+                  Archivo desde tu equipo
+                </label>
+                <input
+                  id="lesson-resource-file"
+                  name="resource_file"
+                  type="file"
+                  className="input"
+                  accept={fileAccept}
+                />
+                <p className="field-help">
+                  Selecciona un audio o video local. Se guardará en el servidor y se usará como recurso de la lección.
+                </p>
+              </div>
+            )}
 
             <div className="field">
               <label className="label" htmlFor="lesson-resource-url">

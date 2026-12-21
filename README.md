@@ -21,6 +21,34 @@ npm run db:generate
 npm run db:migrate -- --name init 
 
 ```
+
+## Acceso a la base de datos SQLite
+
+La base de datos local se encuentra en `src/db/dev.db`.
+
+Con la interfaz de Prisma Studio:
+
+```bash
+npm run db:studio
+```
+
+Abre la interfaz en el navegador y permite consultar y editar los registros.
+
+Desde la terminal, si tienes instalado el cliente `sqlite3`:
+
+```bash
+sqlite3 src/db/dev.db
+```
+
+Dentro de SQLite puedes usar, por ejemplo:
+
+```sql
+.tables
+.schema
+SELECT * FROM users;
+.quit
+```
+
 ## verification test
 ```bash
 
