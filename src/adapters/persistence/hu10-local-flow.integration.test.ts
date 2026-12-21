@@ -307,8 +307,9 @@ describe("HU-10 local flow (integration): block / advance / close", () => {
       day2,
     );
     expect(d2).not.toBeNull();
-    expect(d2?.status).toBe("SENT");
-    expect(d2?.viewed_at).toBeNull();
+    if (!d2) throw new Error("expected lesson 2 delivery");
+    expect(d2.status).toBe("SENT");
+    expect(d2.viewed_at).toBeNull();
 
     const afterSecondSend = await enrollments.findById(enrollment.id);
     expect(afterSecondSend?.current_order_index).toBe(3); // advanced past last lesson
