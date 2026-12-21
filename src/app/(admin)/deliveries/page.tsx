@@ -86,12 +86,14 @@ function lessonTypeLabel(type: string): string {
 }
 
 async function DeliveriesPanel({
-  userId,
-  enrollmentId,
+  searchParams,
 }: {
-  userId: string;
-  enrollmentId: string;
+  searchParams: SearchParams;
 }) {
+  const params = await searchParams;
+  const userId = pickOne(params.userId).trim();
+  const enrollmentId = pickOne(params.enrollmentId).trim();
+
   const { listUsers, listCourses, listLessonsByCourse, listDeliveries } =
     getContainer().useCases;
 
@@ -465,15 +467,11 @@ function DeliveriesLoading() {
   );
 }
 
-export default async function DeliveriesPage({
+export default function DeliveriesPage({
   searchParams,
 }: {
   searchParams: SearchParams;
 }) {
-  const params = await searchParams;
-  const userId = pickOne(params.userId).trim();
-  const enrollmentId = pickOne(params.enrollmentId).trim();
-
   return (
     <div>
       <div className="page-header">
@@ -489,7 +487,7 @@ export default async function DeliveriesPage({
       </div>
 
       <Suspense fallback={<DeliveriesLoading />}>
-        <DeliveriesPanel userId={userId} enrollmentId={enrollmentId} />
+        <DeliveriesPanel searchParams={searchParams} />
       </Suspense>
     </div>
   );
