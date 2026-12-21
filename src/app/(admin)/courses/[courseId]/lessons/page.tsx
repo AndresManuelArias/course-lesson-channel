@@ -8,17 +8,10 @@ type PageProps = {
   params: Promise<{ courseId: string }>;
 };
 
-export async function generateMetadata({ params }: PageProps) {
-  const { courseId } = await params;
-  const courses = await getContainer().useCases.listCourses.execute({});
-  const course = courses.find((c) => c.id === courseId);
-  return {
-    title: course
-      ? `Lecciones · ${course.title} | Holy Course Bible`
-      : "Lecciones | Holy Course Bible",
-    description: "Gestiona la secuencia de lecciones diarias del curso.",
-  };
-}
+export const metadata = {
+  title: "Lecciones | Holy Course Bible",
+  description: "Gestiona la secuencia de lecciones diarias del curso.",
+};
 
 const CONTENT_TYPE_LABELS: Record<string, string> = {
   audio: "Audio",
@@ -228,13 +221,16 @@ function LessonsLoading() {
   );
 }
 
-export default async function CourseLessonsPage({ params }: PageProps) {
+async function LessonsRoute({ params }: PageProps) {
   const { courseId } = await params;
+  return <LessonsPanel courseId={courseId} />;
+}
 
+export default function CourseLessonsPage({ params }: PageProps) {
   return (
     <div>
       <Suspense fallback={<LessonsLoading />}>
-        <LessonsPanel courseId={courseId} />
+        <LessonsRoute params={params} />
       </Suspense>
     </div>
   );

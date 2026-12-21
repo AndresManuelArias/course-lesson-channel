@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
 import { AdminNav } from "./admin-nav";
 import { SoundToggle } from "./sound-ui";
@@ -21,7 +22,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             </span>
           </Link>
 
-          <AdminNav />
+          <Suspense fallback={<nav className="admin-nav" aria-label="Secciones del panel" />}>
+            <AdminNav />
+          </Suspense>
 
           <div className="header-actions">
             <SoundToggle />
