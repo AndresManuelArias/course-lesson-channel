@@ -85,7 +85,7 @@ export function CourseCreateForm() {
                   id="course-send-time"
                   name="send_time_local"
                   value={sendTime}
-                  onChange={(value) => setSendTime(value as string | null)}
+                  onChange={(value) => setSendTime((value as string | null) ?? "08:00")}
                   format="HH:mm"
                   disableClock={false}
                   clearIcon={null}
@@ -94,9 +94,20 @@ export function CourseCreateForm() {
                   className="time-picker"
                 />
               </div>
+              <div className="time-presets" aria-label="Horas sugeridas">
+                {["06:00","07:00","08:00","09:00","12:00","18:00","20:00"].map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    className={`time-preset-btn ${sendTime === t ? "active" : ""}`}
+                    onClick={() => { setSendTime(t); playUiSound("tap"); }}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
               <p className="field-help">
-                Selecciona la hora en formato 24h. Se interpreta con la zona horaria del
-                destinatario.
+                Selecciona una hora sugerida o ajústala manualmente (24h).
               </p>
             </div>
 

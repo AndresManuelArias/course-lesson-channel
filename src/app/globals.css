@@ -1182,3 +1182,18 @@ a {
 .time-picker-wrap .react-clock__face{background:#243224;border-color:#4b6a56;}
 .time-picker-wrap .react-clock__mark__body,.time-picker-wrap .react-clock__hand__body{background:#f5f7f4;}
 .time-picker-wrap .react-clock__second-hand__body{background:#9fd3b5;}
+
+/* Time presets */
+.time-presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.time-preset-btn{border:1px solid #2f3a2f;background:#1f2a1f;color:#f5f7f4;padding:8px 12px;border-radius:999px;font:inherit;font-size:.9rem;cursor:pointer;transition:background .18s ease, transform .12s ease, box-shadow .18s ease}
+.time-preset-btn:hover{background:#2f6b4f;transform:translateY(-1px)}
+.time-preset-btn.active{background:#2f6b4f;color:#fff;box-shadow:0 0 0 2px rgba(159,211,181,.25)}
+.time-preset-btn:focus-visible{outline:2px solid #9fd3b5;outline-offset:2px}
+.time-picker-wrap .react-time-picker__wrapper{background:#1f2a1f;border:1px solid #3a4a3a;color:#f5f7f4}
+.time-picker-wrap .react-time-picker__inputGroup__input,
+.time-picker-wrap .react-time-picker__inputGroup__divider,
+.time-picker-wrap .react-time-picker__inputGroup__leadingZero,
+.time-picker-wrap .react-time-picker__button{color:#f5f7f4}
+.time-picker-wrap .react-time-picker__inputGroup__input::placeholder{color:#c9d2c7}
+.time-picker-wrap .react-time-picker__inputGroup__amPm{color:#f5f7f4;background:#1f2a1f}
+.time-picker-wrap .react-time-picker__clock{background:#1f2a1f;border:1px solid #3a4a3a}

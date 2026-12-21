@@ -222,6 +222,18 @@ export function CourseCard({ course }: { course: CourseCardData }) {
                     className="time-picker"
                   />
                 </div>
+                <div className="time-presets" aria-label="Horas sugeridas">
+                  {["06:00","07:00","08:00","09:00","12:00","18:00","20:00"].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className={`time-preset-btn ${editTime === t ? "active" : ""}`}
+                      onClick={() => { setEditTime(t); playUiSound("tap"); }}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="field full">
