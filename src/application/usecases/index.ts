@@ -5,6 +5,7 @@ export * from "./create-lesson";
 export * from "./update-lesson";
 export * from "./delete-lesson";
 export * from "./list-lessons-by-course";
+export * from "./list-users";
 export * from "./register-user";
 export * from "./enroll-user-in-course";
 export * from "./list-deliveries";

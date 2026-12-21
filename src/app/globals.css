@@ -560,6 +560,12 @@ a {
   border: 1px solid color-mix(in srgb, var(--brand) 20%, transparent);
 }
 
+.notice-info {
+  background: var(--paper-warm);
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+}
+
 /* Course list */
 .courses-section {
   margin-top: 28px;
