@@ -10,19 +10,51 @@ const initialLessonFormState: LessonFormState = {
   message: "",
 };
 
-type ContentType = "audio" | "video" | "link";
+type AttachKind = "document" | "photo_video" | "audio" | "link";
 
-const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
+const KIND_LABELS: Record<AttachKind, string> = {
+  document: "Documento",
+  photo_video: "Fotos y videos",
   audio: "Audio",
-  video: "Video",
   link: "Enlace",
 };
+
+const KIND_ICONS: Record<AttachKind, string> = {
+  document: "📄",
+  photo_video: "🖼️",
+  audio: "🎵",
+  link: "🔗",
+};
+
+function acceptForKind(kind: AttachKind): string {
+  switch (kind) {
+    case "audio":
+      return "audio/*";
+    case "photo_video":
+      return "image/*,video/*";
+    case "document":
+      return ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.rar,.csv,application/*";
+    case "link":
+      return "";
+  }
+}
+
+function contentTypeForKind(kind: AttachKind, file: File | null): string {
+  if (kind === "link") return "link";
+  if (kind === "audio") return "audio";
+  if (kind === "document") return "document";
+  if (kind === "photo_video") {
+    if (file?.type.startsWith("image/")) return "image";
+    return "video";
+  }
+  return "link";
+}
 
 function SubmitButton() {
   const { pending } = useFormStatus();
   return (
     <button type="submit" className="btn btn-primary" disabled={pending}>
-      {pending ? "Agregando lección..." : "Agregar lección"}
+      {pending ? "Guardando..." : "Agregar lección"}
     </button>
   );
 }
@@ -35,14 +67,17 @@ export function LessonCreateForm({
   suggestedOrderIndex: number;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [contentType, setContentType] = useState<ContentType>("audio");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [openMenu, setOpenMenu] = useState(false);
+  const [selectedKind, setSelectedKind] = useState<AttachKind | null>(null);
+  const [selectedFileName, setSelectedFileName] = useState<string>("");
+  const [contentType, setContentType] = useState<string>("");
 
   const [state, formAction] = useActionState<LessonFormState, FormData>(
     async (prev, formData) => {
       const result = await createLessonAction(prev, formData);
       if (result.status === "success") {
         formRef.current?.reset();
-        // Keep the chosen type but bump the suggested order for the next entry.
         const currentOrder = Number(formData.get("order_index"));
         if (Number.isFinite(currentOrder) && formRef.current) {
           const orderInput = formRef.current.elements.namedItem(
@@ -50,11 +85,10 @@ export function LessonCreateForm({
           ) as HTMLInputElement | null;
           if (orderInput) orderInput.value = String(currentOrder + 1);
         }
-        // Restore content type select visual state after reset.
-        const typeInput = formRef.current?.elements.namedItem(
-          "content_type",
-        ) as HTMLSelectElement | null;
-        if (typeInput) typeInput.value = contentType;
+        setSelectedKind(null);
+        setSelectedFileName("");
+        setContentType("");
+        setOpenMenu(false);
         playUiSound("success");
       } else if (result.status === "error") {
         playUiSound("error");
@@ -64,23 +98,27 @@ export function LessonCreateForm({
     initialLessonFormState,
   );
 
-  const resourceLabel =
-    contentType === "link" ? "URL del enlace" : "URL del archivo (opcional)";
-  const resourceName = contentType === "link" ? "external_url" : "media_url";
-  const resourcePlaceholder =
-    contentType === "link"
-      ? "https://ejemplo.com/recurso"
-      : "https://... (o sube un archivo desde tu equipo)";
-  const resourceHelp =
-    contentType === "link"
-      ? "Enlace externo que el alumno abrirá."
-      : "Puedes pegar una URL o subir un archivo desde tu equipo.";
-  const fileAccept =
-    contentType === "audio"
-      ? "audio/*"
-      : contentType === "video"
-        ? "video/*"
-        : "audio/*,video/*";
+  function handlePickKind(kind: AttachKind) {
+    setSelectedKind(kind);
+    setOpenMenu(false);
+    setSelectedFileName("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    setContentType(contentTypeForKind(kind, null));
+    playUiSound("tap");
+
+    if (kind !== "link") {
+      // Open native file picker after state updates.
+      setTimeout(() => fileInputRef.current?.click(), 0);
+    }
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null;
+    setSelectedFileName(file?.name ?? "");
+    if (selectedKind) {
+      setContentType(contentTypeForKind(selectedKind, file));
+    }
+  }
 
   return (
     <section className="panel" aria-labelledby="create-lesson-title">
@@ -93,8 +131,7 @@ export function LessonCreateForm({
             Agregar lección al curso
           </h2>
           <p className="panel-sub">
-            Define el orden, el tipo de contenido y el recurso. Las lecciones se
-            envían en secuencia según su orden.
+            Completa lo básico y adjunta el contenido como en WhatsApp.
           </p>
         </div>
       </div>
@@ -102,11 +139,12 @@ export function LessonCreateForm({
       <div className="panel-body">
         <form ref={formRef} action={formAction} className="lesson-form">
           <input type="hidden" name="courseId" value={courseId} />
+          <input type="hidden" name="content_type" value={contentType} />
 
           <div className="form-grid">
             <div className="field">
               <label className="label" htmlFor="lesson-order">
-                Orden en la secuencia <span aria-hidden="true">*</span>
+                Orden <span aria-hidden="true">*</span>
               </label>
               <input
                 id="lesson-order"
@@ -119,35 +157,9 @@ export function LessonCreateForm({
                 defaultValue={suggestedOrderIndex}
                 inputMode="numeric"
               />
-              <p className="field-help">
-                Posición única dentro del curso (1 = primera lección).
-              </p>
             </div>
 
             <div className="field">
-              <label className="label" htmlFor="lesson-type">
-                Tipo de contenido <span aria-hidden="true">*</span>
-              </label>
-              <select
-                id="lesson-type"
-                name="content_type"
-                className="select"
-                required
-                value={contentType}
-                onChange={(e) => setContentType(e.target.value as ContentType)}
-              >
-                {(Object.keys(CONTENT_TYPE_LABELS) as ContentType[]).map(
-                  (value) => (
-                    <option key={value} value={value}>
-                      {CONTENT_TYPE_LABELS[value]}
-                    </option>
-                  ),
-                )}
-              </select>
-              <p className="field-help">Formato de la lección que recibirá el alumno.</p>
-            </div>
-
-            <div className="field full">
               <label className="label" htmlFor="lesson-title">
                 Título <span aria-hidden="true">*</span>
               </label>
@@ -163,86 +175,132 @@ export function LessonCreateForm({
               />
             </div>
 
-            {contentType !== "link" && (
-              <div className="field">
-                <label className="label" htmlFor="lesson-resource-file">
-                  Archivo desde tu equipo
+            <div className="field full">
+              <span className="label">Contenido de la lección</span>
+              <div className="attach-row">
+                <div className="attach-menu-wrap">
+                  <button
+                    type="button"
+                    className="attach-btn"
+                    aria-label="Adjuntar contenido"
+                    aria-haspopup="menu"
+                    aria-expanded={openMenu}
+                    onClick={() => {
+                      setOpenMenu((v) => !v);
+                      playUiSound("tap");
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+                      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                    </svg>
+                  </button>
+
+                  {openMenu && (
+                    <div className="attach-menu" role="menu" aria-label="Tipo de contenido">
+                      {(Object.keys(KIND_LABELS) as AttachKind[]).map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          role="menuitem"
+                          className={`attach-menu-item ${selectedKind === kind ? "active" : ""}`}
+                          onClick={() => handlePickKind(kind)}
+                        >
+                          <span className="attach-menu-icon" aria-hidden="true">{KIND_ICONS[kind]}</span>
+                          <span>{KIND_LABELS[kind]}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="attach-summary">
+                  {!selectedKind && (
+                    <p className="field-help" style={{ margin: 0 }}>
+                      Toca <strong>+</strong> para adjuntar: documento, foto/video, audio o enlace.
+                    </p>
+                  )}
+                  {selectedKind && selectedKind !== "link" && (
+                    <p className="field-help" style={{ margin: 0 }}>
+                      {selectedFileName ? (
+                        <>Archivo seleccionado: <strong>{selectedFileName}</strong></>
+                      ) : (
+                        <>Tipo: <strong>{KIND_LABELS[selectedKind]}</strong>. Selecciona un archivo de tu equipo.</>
+                      )}
+                    </p>
+                  )}
+                  {selectedKind === "link" && (
+                    <p className="field-help" style={{ margin: 0 }}>
+                      Tipo: <strong>Enlace</strong>. Pega la URL abajo.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <input
+                ref={fileInputRef}
+                id="lesson-resource-file"
+                name="resource_file"
+                type="file"
+                className="sr-only-input"
+                accept={selectedKind ? acceptForKind(selectedKind) : undefined}
+                onChange={handleFileChange}
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+            </div>
+
+            {selectedKind === "link" && (
+              <div className="field full">
+                <label className="label" htmlFor="lesson-resource-url">
+                  URL del enlace <span aria-hidden="true">*</span>
                 </label>
                 <input
-                  id="lesson-resource-file"
-                  name="resource_file"
-                  type="file"
+                  id="lesson-resource-url"
+                  name="external_url"
+                  type="url"
                   className="input"
-                  accept={fileAccept}
+                  placeholder="https://ejemplo.com/recurso"
+                  inputMode="url"
+                  autoComplete="off"
+                  required
                 />
-                <p className="field-help">
-                  Selecciona un audio o video local. Se guardará en el servidor y se usará como recurso de la lección.
-                </p>
               </div>
             )}
 
-            <div className="field">
-              <label className="label" htmlFor="lesson-resource-url">
-                {resourceLabel}
-              </label>
-              <input
-                id="lesson-resource-url"
-                name={resourceName}
-                type="url"
-                className="input"
-                placeholder={resourcePlaceholder}
-                inputMode="url"
-                autoComplete="off"
-              />
-              <p className="field-help">{resourceHelp}</p>
-            </div>
-
-            <div className="field">
-              <label className="label" htmlFor="lesson-secondary-url">
-                {contentType === "link"
-                  ? "URL de media (opcional)"
-                  : "URL externa (opcional)"}
-              </label>
-              <input
-                id="lesson-secondary-url"
-                name={contentType === "link" ? "media_url" : "external_url"}
-                type="url"
-                className="input"
-                placeholder="https://..."
-                inputMode="url"
-                autoComplete="off"
-              />
-              <p className="field-help">
-                Campo alternativo si necesitas guardar una URL adicional.
-              </p>
-            </div>
+            {selectedKind && selectedKind !== "link" && !selectedFileName && (
+              <div className="field full">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Elegir archivo
+                </button>
+              </div>
+            )}
 
             <div className="field full">
               <label className="label" htmlFor="lesson-caption">
-                Texto acompañante <span className="label-hint">(opcional)</span>
+                Mensaje acompañante <span className="label-hint">(opcional)</span>
               </label>
               <textarea
                 id="lesson-caption"
                 name="caption"
                 className="textarea"
-                placeholder="Mensaje o reflexión que acompañará la lección..."
+                placeholder="Texto que acompañará la lección..."
                 maxLength={1000}
-                rows={3}
+                rows={2}
               />
             </div>
           </div>
 
           {state.status !== "idle" && (
             <div
-              className={`notice ${
-                state.status === "success" ? "notice-success" : "notice-error"
-              }`}
+              className={`notice ${state.status === "success" ? "notice-success" : "notice-error"}`}
               role={state.status === "error" ? "alert" : "status"}
               aria-live="polite"
             >
-              <span aria-hidden="true">
-                {state.status === "success" ? "✓" : "!"}
-              </span>
+              <span aria-hidden="true">{state.status === "success" ? "✓" : "!"}</span>
               <span>{state.message}</span>
             </div>
           )}
@@ -250,7 +308,7 @@ export function LessonCreateForm({
           <div className="form-actions">
             <SubmitButton />
             <p className="field-help" style={{ margin: 0 }}>
-              <span aria-hidden="true">*</span> Campos obligatorios.
+              Selecciona un tipo de contenido con el botón <strong>+</strong>.
             </p>
           </div>
         </form>

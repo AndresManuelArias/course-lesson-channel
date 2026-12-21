@@ -1,9 +1,12 @@
 /**
  * Lesson content type. HU-02: audio, video o enlace.
+ * Extended with document/image for WhatsApp-like attachment UX.
  */
 export const LessonContentType = {
   AUDIO: "audio",
   VIDEO: "video",
+  IMAGE: "image",
+  DOCUMENT: "document",
   LINK: "link",
 } as const;
 

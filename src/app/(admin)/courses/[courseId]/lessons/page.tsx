@@ -16,12 +16,16 @@ export const metadata = {
 const CONTENT_TYPE_LABELS: Record<string, string> = {
   audio: "Audio",
   video: "Video",
+  image: "Imagen",
+  document: "Documento",
   link: "Enlace",
 };
 
 const CONTENT_TYPE_ICONS: Record<string, string> = {
   audio: "♫",
   video: "▶",
+  image: "🖼",
+  document: "📄",
   link: "↗",
 };
 

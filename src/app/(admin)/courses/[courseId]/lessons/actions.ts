@@ -12,7 +12,7 @@ export type LessonFormState = {
   lessonId?: string;
 };
 
-const CONTENT_TYPES = ["audio", "video", "link"] as const;
+const CONTENT_TYPES = ["audio", "video", "image", "document", "link"] as const;
 type ContentType = (typeof CONTENT_TYPES)[number];
 
 function readString(formData: FormData, key: string): string {
@@ -78,7 +78,7 @@ export async function createLessonAction(
   if (!contentType) {
     return {
       status: "error",
-      message: "Selecciona un tipo de contenido válido (audio, video o enlace).",
+      message: "Selecciona el tipo de contenido con el botón + (documento, foto/video, audio o enlace).",
     };
   }
 
@@ -93,12 +93,24 @@ export async function createLessonAction(
   if (file && contentType !== "link") {
     const isAudio = file.type.startsWith("audio/");
     const isVideo = file.type.startsWith("video/");
+    const isImage = file.type.startsWith("image/");
     if (contentType === "audio" && !isAudio) {
       return { status: "error", message: "El archivo seleccionado no es un audio válido." };
     }
     if (contentType === "video" && !isVideo) {
       return { status: "error", message: "El archivo seleccionado no es un video válido." };
     }
+    if (contentType === "image" && !isImage) {
+      return { status: "error", message: "El archivo seleccionado no es una imagen válida." };
+    }
+    // document: allow common doc mime types / extensions; keep permissive.
+  }
+
+  if (!file && contentType !== "link" && !mediaUrlInput && !externalUrlInput) {
+    return { status: "error", message: "Selecciona un archivo o proporciona una URL para la lección." };
+  }
+  if (contentType === "link" && !externalUrlInput && !mediaUrlInput) {
+    return { status: "error", message: "Agrega la URL del enlace." };
   }
 
   try {
