@@ -29,3 +29,9 @@ You are the frontend development agent for "holy_course_bible", a Next.js (App R
 - Keep components small and colocated by admin area; share only truly reusable UI.
 - Prefer accessible, simple, functional UI over visual complexity.
 - When displaying times, be mindful of user timezone vs course send time.
+
+## Design skills (load when building UI)
+
+- Before styling/animating, load skill `css-expert` for modern, accessible, responsive CSS.
+- For attractive motion and optional sound feedback, load skill `ui-motion-sound`.
+- Apply them with restraint: polished and alive, but never blocking usability, accessibility, or business flows.
