@@ -20,6 +20,15 @@ function readString(formData: FormData, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
+function isValidTimezone(timezone: string): boolean {
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function registerUserAction(
   _prevState: UserFormState,
   formData: FormData,
@@ -31,6 +40,13 @@ export async function registerUserAction(
   const timezone = readString(formData, "timezone");
   const optedIn = formData.get("opted_in") === "on";
   const isActive = formData.get("is_active") === "on";
+
+  if (timezone.trim() && !isValidTimezone(timezone.trim())) {
+    return {
+      status: "error",
+      message: "Zona horaria inválida. Usa un identificador IANA, por ejemplo America/Bogota.",
+    };
+  }
 
   try {
     const user = await getContainer().useCases.registerUser.execute({

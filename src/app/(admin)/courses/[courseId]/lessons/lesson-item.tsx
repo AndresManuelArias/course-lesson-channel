@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import {
   deleteLessonAction,
@@ -133,8 +133,25 @@ export function LessonItem({
   lesson: LessonItemData;
   courseId: string;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const attachBtnRef = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const [openMenu, setOpenMenu] = useState(false);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setOpenMenu(false); attachBtnRef.current?.focus(); }
+    };
+    const onClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpenMenu(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onClick); };
+  }, [openMenu]);
   const [selectedKind, setSelectedKind] = useState<AttachKind>(
     kindForContentType(lesson.content_type),
   );
@@ -142,8 +159,6 @@ export function LessonItem({
   const [contentType, setContentType] = useState(lesson.content_type);
   const [keepResource, setKeepResource] = useState(true);
   const [editSession, setEditSession] = useState(0);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
 
   const [updateState, updateAction] = useActionState<LessonFormState, FormData>(
     async (prev, formData) => {
@@ -314,6 +329,12 @@ export function LessonItem({
             <span>{deleteState.message}</span>
           </div>
         )}
+        {deleteState.status === "success" && (
+          <div className="notice notice-success" role="status" aria-live="polite">
+            <span aria-hidden="true">✓</span>
+            <span>{deleteState.message}</span>
+          </div>
+        )}
 
         {editing && (
           <div className="edit-panel lesson-edit-panel" id={`edit-lesson-${lesson.id}`}>
@@ -364,8 +385,9 @@ export function LessonItem({
                 <div className="field full">
                   <span className="label">Contenido de la lección</span>
                   <div className="attach-row">
-                    <div className="attach-menu-wrap">
+                    <div className="attach-menu-wrap" ref={menuRef}>
                       <button
+                        ref={attachBtnRef}
                         type="button"
                         className="attach-btn"
                         aria-label="Adjuntar contenido"
@@ -434,25 +456,42 @@ export function LessonItem({
                   />
                 </div>
 
-                {!keepResource && selectedKind !== "link" && !selectedFileName && (
-                  <div className="field full lesson-inline-actions">
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      Elegir archivo
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => {
-                        resetEditState();
-                        playUiSound("tap");
-                      }}
-                    >
-                      Mantener recurso actual
-                    </button>
+                {!keepResource && selectedKind !== "link" && (
+                  <div className="field full">
+                    <label className="label" htmlFor={`lesson-resource-url-${lesson.id}`}>
+                      URL del recurso (opcional si subes archivo)
+                    </label>
+                    <input
+                      id={`lesson-resource-url-${lesson.id}`}
+                      name="media_url"
+                      type="url"
+                      className="input"
+                      placeholder="https://... (o usa un archivo)"
+                      inputMode="url"
+                      autoComplete="off"
+                      defaultValue={lesson.media_url ?? ""}
+                    />
+                    <div className="lesson-inline-actions" style={{ marginTop: 8 }}>
+                      {!selectedFileName && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          Elegir archivo
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          resetEditState();
+                          playUiSound("tap");
+                        }}
+                      >
+                        Mantener recurso actual
+                      </button>
+                    </div>
                   </div>
                 )}
 

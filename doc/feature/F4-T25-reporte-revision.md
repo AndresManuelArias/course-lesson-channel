@@ -33,3 +33,10 @@ Alcance: `src/app/(admin)/courses/*`, `users/*`, `deliveries/*`, `layout/nav/sou
 - **#3 corregido (frontend):** simulador de lectura gated por `NEXT_PUBLIC_ENABLE_READ_SIMULATOR==="true"` o entorno no productivo; server action también bloquea mutación; UI muestra modo solo lectura cuando está deshabilitado.
 - **#4 corregido (backend+UI):** `ListDeliveries` incluye `enrollment_id/current_order_index/last_sent_at`; nuevo `ListEnrollmentsUseCase` + `EnrollmentRepositoryPort.list()` + wiring container; UI de entregas y usuarios muestra estado de inscripción (lección actual, último envío, estado).
 - Verificación: `npm run lint` ✅, `npm run typecheck` ✅, `npm test` ✅ (15 archivos, 122 tests).
+
+## Estado de corrección (LOW)
+- **#5 corregido:** menú de adjuntos cierra con `Escape` y click fuera, y devuelve foco al botón (formularios crear/editar lección).
+- **#6 corregido:** validación IANA de timezone en `registerUserAction` (UI/server action) con mensaje en español.
+- **#7 corregido:** edición de lección permite URL de recurso para tipo no-link (además de archivo).
+- **#8 corregido:** copy de inscripción suavizada (sin duplicar regla dura en UI) y confirmación visual de éxito al eliminar lección.
+- Verificación final: `npm run lint` ✅, `npm run typecheck` ✅, `npm test` ✅ (15 archivos, 122 tests).

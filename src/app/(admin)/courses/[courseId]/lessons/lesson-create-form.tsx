@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { createLessonAction, type LessonFormState } from "./actions";
 import { playUiSound } from "../../../sound-ui";
@@ -68,10 +68,33 @@ export function LessonCreateForm({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const attachBtnRef = useRef<HTMLButtonElement>(null);
   const [openMenu, setOpenMenu] = useState(false);
   const [selectedKind, setSelectedKind] = useState<AttachKind | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string>("");
   const [contentType, setContentType] = useState<string>("");
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenMenu(false);
+        attachBtnRef.current?.focus();
+      }
+    };
+    const onClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpenMenu(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClick);
+    };
+  }, [openMenu]);
 
   const [state, formAction] = useActionState<LessonFormState, FormData>(
     async (prev, formData) => {
@@ -178,8 +201,9 @@ export function LessonCreateForm({
             <div className="field full">
               <span className="label">Contenido de la lección</span>
               <div className="attach-row">
-                <div className="attach-menu-wrap">
+                <div className="attach-menu-wrap" ref={menuRef}>
                   <button
+                    ref={attachBtnRef}
                     type="button"
                     className="attach-btn"
                     aria-label="Adjuntar contenido"
