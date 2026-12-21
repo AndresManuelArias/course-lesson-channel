@@ -42,21 +42,28 @@ function extractProvidedSecret(request: Request): string | null {
   return null;
 }
 
-async function readScheduledDateInput(
-  request: Request,
-): Promise<string | undefined> {
+type CronRequestInput = {
+  scheduledForDate?: string;
+  dueNow?: boolean;
+  invalid?: string;
+};
+
+async function readCronInput(request: Request): Promise<CronRequestInput> {
   const url = new URL(request.url);
   const fromQuery =
     url.searchParams.get("date") ?? url.searchParams.get("scheduledForDate");
-  if (fromQuery !== null) return fromQuery;
+  const dueNowQuery = url.searchParams.get("dueNow");
+  const dueNow = dueNowQuery === "true" || dueNowQuery === "1";
 
-  if (request.method !== "POST") return undefined;
+  if (fromQuery !== null) return { scheduledForDate: fromQuery, dueNow };
+
+  if (request.method !== "POST") return { dueNow };
 
   const contentType = request.headers.get("content-type") ?? "";
-  if (!contentType.toLowerCase().includes("application/json")) return undefined;
+  if (!contentType.toLowerCase().includes("application/json")) return { dueNow };
 
   const rawBody = await request.text();
-  if (rawBody.trim() === "") return undefined;
+  if (rawBody.trim() === "") return { dueNow };
 
   let body: unknown;
   try {
@@ -66,20 +73,28 @@ async function readScheduledDateInput(
   }
 
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return "__INVALID_SCHEDULED_DATE_BODY__";
+    return { invalid: "__INVALID_BODY__" };
   }
 
   const record = body as Record<string, unknown>;
+  const bodyDueNow = record.dueNow === true;
   const hasDateField =
     Object.prototype.hasOwnProperty.call(record, "scheduledForDate") ||
     Object.prototype.hasOwnProperty.call(record, "date");
-  if (!hasDateField) {
-    return "__MISSING_SCHEDULED_DATE__";
+  const hasDueNowField = Object.prototype.hasOwnProperty.call(record, "dueNow");
+
+  if (!hasDateField && !hasDueNowField) {
+    return { invalid: "__INVALID_BODY__" };
   }
 
   const value = record.scheduledForDate ?? record.date;
-  if (typeof value !== "string") return "__INVALID_SCHEDULED_DATE_TYPE__";
-  return value;
+  if (hasDateField && typeof value !== "string") {
+    return { invalid: "__INVALID_SCHEDULED_DATE_TYPE__" };
+  }
+  return {
+    scheduledForDate: typeof value === "string" ? value : undefined,
+    dueNow: dueNow || bodyDueNow,
+  };
 }
 
 async function handle(request: Request): Promise<Response> {
@@ -95,29 +110,38 @@ async function handle(request: Request): Promise<Response> {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    let rawScheduledForDate: string | undefined;
+    let input: CronRequestInput;
     try {
-      rawScheduledForDate = await readScheduledDateInput(request);
+      input = await readCronInput(request);
     } catch {
       return Response.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
-    if (
-      rawScheduledForDate === "__INVALID_SCHEDULED_DATE_BODY__" ||
-      rawScheduledForDate === "__MISSING_SCHEDULED_DATE__" ||
-      rawScheduledForDate === "__INVALID_SCHEDULED_DATE_TYPE__"
-    ) {
+    if (input.invalid) {
       return Response.json(
         {
           error:
-            "Invalid request body. Expected JSON object with scheduledForDate/date (YYYY-MM-DD).",
+            "Invalid request body. Expected JSON object with scheduledForDate/date (YYYY-MM-DD) and/or dueNow.",
         },
         { status: 400 },
       );
     }
 
-    const scheduledForDate = (rawScheduledForDate ?? getUtcTodayDate()).trim();
-    if (!isValidScheduledDate(scheduledForDate)) {
+    const dueNow = input.dueNow === true;
+    let scheduledForDate: string | undefined = input.scheduledForDate?.trim();
+
+    if (!dueNow) {
+      scheduledForDate = (scheduledForDate ?? getUtcTodayDate()).trim();
+      if (!isValidScheduledDate(scheduledForDate)) {
+        return Response.json(
+          {
+            error:
+              "Invalid scheduledForDate. Expected YYYY-MM-DD (UTC calendar date).",
+          },
+          { status: 400 },
+        );
+      }
+    } else if (scheduledForDate && !isValidScheduledDate(scheduledForDate)) {
       return Response.json(
         {
           error:
@@ -128,11 +152,13 @@ async function handle(request: Request): Promise<Response> {
     }
 
     console.info("[cron/daily-lessons] invoking daily lessons cron", {
-      scheduledForDate,
+      scheduledForDate: scheduledForDate ?? null,
+      dueNow,
     });
 
     const result = await container.useCases.runDailyLessonsCron.execute({
       scheduledForDate,
+      dueNow,
     });
 
     console.info("[cron/daily-lessons] completed", {

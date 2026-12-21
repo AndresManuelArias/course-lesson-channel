@@ -13,9 +13,11 @@ import {
   shouldCompleteForMissingLesson,
   shouldSkipDuplicateSend,
 } from "@/domain/rules";
+import { getLocalDateTimeParts, isValidTimeZone } from "@/domain/rules/scheduling-time";
 import type { UseCase } from "@/application/ports/in";
 import type {
   ClockPort,
+  CourseRepositoryPort,
   EnrollmentRepositoryPort,
   IdGeneratorPort,
   LessonDeliveryRepositoryPort,
@@ -28,10 +30,17 @@ export interface RunDailyLessonsCronInput {
   /**
    * The scheduled local day (YYYY-MM-DD) this cron run is for.
    * Used as the idempotency key component (enrollment + lesson + scheduled day).
-   * The caller (cron handler/scheduler) is responsible for computing the correct
-   * local date for "today" per user/course timezone and send window.
+   * Required for manual runs. When `dueNow` is true, it is computed per enrollment
+   * from the user's timezone.
    */
-  scheduledForDate: ScheduledDate;
+  scheduledForDate?: ScheduledDate;
+  /**
+   * When true, process only enrollments whose course.send_time_local matches the
+   * current local HH:mm in the user's timezone (minute precision).
+   */
+  dueNow?: boolean;
+  /** Optional: process only this enrollment. */
+  onlyEnrollmentId?: string;
 }
 
 export type RunDailyLessonsCronOutcome =
@@ -42,6 +51,9 @@ export type RunDailyLessonsCronOutcome =
   | "SKIPPED_MISSING_USER"
   | "SKIPPED_USER_NOT_ELIGIBLE"
   | "SKIPPED_INACTIVE"
+  | "SKIPPED_NOT_DUE"
+  | "SKIPPED_MISSING_COURSE"
+  | "SKIPPED_INVALID_TIMEZONE"
   | "COMPLETED_NO_LESSON"
   | "FAILED_SEND";
 
@@ -52,11 +64,12 @@ export interface RunDailyLessonsCronItemResult {
   outcome: RunDailyLessonsCronOutcome;
   lessonId?: string;
   deliveryId?: string;
+  scheduledForDate?: ScheduledDate;
   errorMessage?: string;
 }
 
 export interface RunDailyLessonsCronResult {
-  scheduledForDate: ScheduledDate;
+  scheduledForDate: ScheduledDate | "DUE_NOW";
   processed: number;
   sent: number;
   skipped: number;
@@ -66,21 +79,16 @@ export interface RunDailyLessonsCronResult {
 }
 
 /**
- * Daily cron use case (HU-05..08, pseudocode "PARA CADA inscripción activa...").
+ * Daily cron use case (HU-05..08).
  *
- * Eligibility: processes enrollments returned by `listActive()` and defends with
- * the domain active rule. Timezone/send_time_local "eligible today" windowing is
- * an application/infrastructure concern handled by the scheduler/handler that
- * selects when to invoke this use case and which scheduledForDate to pass.
+ * - Manual/global mode: pass scheduledForDate (YYYY-MM-DD).
+ * - Due-now mode (minute scheduler): pass dueNow=true; the use case computes the
+ *   local date/time per enrollment (user.timezone + course.send_time_local) and
+ *   only processes enrollments due at the current minute.
  *
  * Idempotency: safe to retry/rerun for the same scheduledForDate. The delivery is
  * atomically claimed (PENDING) before the WhatsApp send via the repository port so
- * concurrent/retried cron runs cannot double-send (HU-08). Duplicate successful
- * sends (SENT/DELIVERED) are skipped; a previous FAILED attempt is reclaimed.
- *
- * Progression (HU-05/06/07): on successful send the enrollment pointer advances to
- * targetOrder + 1. If a previous run crashed after recording SENT but before
- * advancing the pointer, the next run self-heals the pointer without sending again.
+ * concurrent/retried cron runs cannot double-send (HU-08).
  */
 export class RunDailyLessonsCronUseCase
   implements UseCase<RunDailyLessonsCronInput, RunDailyLessonsCronResult>
@@ -93,19 +101,33 @@ export class RunDailyLessonsCronUseCase
     private readonly whatsapp: WhatsAppPort,
     private readonly clock: ClockPort,
     private readonly ids: IdGeneratorPort,
+    private readonly courses?: CourseRepositoryPort,
   ) {}
 
   async execute(
     input: RunDailyLessonsCronInput,
   ): Promise<RunDailyLessonsCronResult> {
-    const enrollments = await this.enrollments.listActive();
+    const now = this.clock.now();
+    const dueNow = input.dueNow === true;
+    if (!dueNow && !input.scheduledForDate) {
+      throw new Error("scheduledForDate is required when dueNow is false");
+    }
+
+    let enrollments = await this.enrollments.listActive();
+    if (input.onlyEnrollmentId) {
+      enrollments = enrollments.filter((e) => e.id === input.onlyEnrollmentId);
+    }
+
     console.info("[cron] run started", {
-      scheduledForDate: input.scheduledForDate,
+      scheduledForDate: input.scheduledForDate ?? "DUE_NOW",
+      dueNow,
       activeEnrollments: enrollments.length,
+      onlyEnrollmentId: input.onlyEnrollmentId ?? null,
+      now: now.toISOString(),
     });
 
     const result: RunDailyLessonsCronResult = {
-      scheduledForDate: input.scheduledForDate,
+      scheduledForDate: input.scheduledForDate ?? "DUE_NOW",
       processed: 0,
       sent: 0,
       skipped: 0,
@@ -115,13 +137,40 @@ export class RunDailyLessonsCronUseCase
     };
 
     for (const enrollment of enrollments) {
+      let scheduledForDate = input.scheduledForDate;
+
+      if (dueNow) {
+        const due = await this.resolveDueNow(enrollment, now);
+        if (!due.due) {
+          // Only count/report non-due items when explicitly targeted; otherwise stay quiet.
+          if (input.onlyEnrollmentId) {
+            result.processed += 1;
+            const item: RunDailyLessonsCronItemResult = {
+              enrollmentId: enrollment.id,
+              userId: enrollment.user_id,
+              courseId: enrollment.course_id,
+              outcome: due.outcome,
+              scheduledForDate: due.scheduledForDate,
+              errorMessage: due.errorMessage,
+            };
+            result.results.push(item);
+            this.logItemOutcome(item.scheduledForDate ?? "DUE_NOW", item);
+            result.skipped += 1;
+          }
+          continue;
+        }
+        scheduledForDate = due.scheduledForDate;
+      }
+
+      if (!scheduledForDate) {
+        continue;
+      }
+
       result.processed += 1;
       let item: RunDailyLessonsCronItemResult;
       try {
-        item = await this.processEnrollment(enrollment, input.scheduledForDate);
+        item = await this.processEnrollment(enrollment, scheduledForDate);
       } catch (error) {
-        // Defensive: do not abort the whole run for one enrollment. No send happened
-        // after a claim failure path here; duplicates remain protected by claimForSend.
         const errorMessage =
           error instanceof Error ? error.message : String(error);
         item = {
@@ -129,10 +178,11 @@ export class RunDailyLessonsCronUseCase
           userId: enrollment.user_id,
           courseId: enrollment.course_id,
           outcome: "FAILED_SEND",
+          scheduledForDate,
           errorMessage,
         };
         console.error("[cron] unexpected error processing enrollment", {
-          scheduledForDate: input.scheduledForDate,
+          scheduledForDate,
           enrollmentId: enrollment.id,
           userId: enrollment.user_id,
           courseId: enrollment.course_id,
@@ -140,8 +190,9 @@ export class RunDailyLessonsCronUseCase
         });
       }
 
+      item.scheduledForDate = item.scheduledForDate ?? scheduledForDate;
       result.results.push(item);
-      this.logItemOutcome(input.scheduledForDate, item);
+      this.logItemOutcome(scheduledForDate, item);
 
       switch (item.outcome) {
         case "SENT":
@@ -171,6 +222,56 @@ export class RunDailyLessonsCronUseCase
     return result;
   }
 
+  private async resolveDueNow(
+    enrollment: Enrollment,
+    now: Date,
+  ): Promise<
+    | { due: true; scheduledForDate: ScheduledDate }
+    | {
+        due: false;
+        outcome:
+          | "SKIPPED_NOT_DUE"
+          | "SKIPPED_MISSING_USER"
+          | "SKIPPED_MISSING_COURSE"
+          | "SKIPPED_INVALID_TIMEZONE"
+          | "SKIPPED_USER_NOT_ELIGIBLE";
+        scheduledForDate?: ScheduledDate;
+        errorMessage?: string;
+      }
+  > {
+    const user = await this.users.findById(enrollment.user_id);
+    if (!user) return { due: false, outcome: "SKIPPED_MISSING_USER" };
+    if (!user.is_active || !user.opted_in) {
+      return { due: false, outcome: "SKIPPED_USER_NOT_ELIGIBLE" };
+    }
+
+    if (!this.courses) {
+      return {
+        due: false,
+        outcome: "SKIPPED_MISSING_COURSE",
+        errorMessage: "Course repository not configured for dueNow mode",
+      };
+    }
+    const course = await this.courses.findById(enrollment.course_id);
+    if (!course) return { due: false, outcome: "SKIPPED_MISSING_COURSE" };
+    if (!course.is_published) return { due: false, outcome: "SKIPPED_NOT_DUE" };
+
+    if (!isValidTimeZone(user.timezone)) {
+      return {
+        due: false,
+        outcome: "SKIPPED_INVALID_TIMEZONE",
+        errorMessage: `Invalid timezone: ${user.timezone}`,
+      };
+    }
+
+    const local = getLocalDateTimeParts(now, user.timezone);
+    if (local.time !== course.send_time_local) {
+      return { due: false, outcome: "SKIPPED_NOT_DUE", scheduledForDate: local.date };
+    }
+
+    return { due: true, scheduledForDate: local.date };
+  }
+
   private async processEnrollment(
     enrollment: Enrollment,
     scheduledForDate: ScheduledDate,
@@ -179,6 +280,7 @@ export class RunDailyLessonsCronUseCase
       enrollmentId: enrollment.id,
       userId: enrollment.user_id,
       courseId: enrollment.course_id,
+      scheduledForDate,
     };
 
     if (!isEnrollmentActive(enrollment)) {
@@ -232,8 +334,6 @@ export class RunDailyLessonsCronUseCase
     }
 
     // User eligibility guard (operational safety): do not send to inactive/opted-out users.
-    // Timezone/send_time_local "eligible today" window is delegated to the scheduler/handler
-    // that selects when to invoke this use case and which scheduledForDate to pass.
     if (!user.is_active || !user.opted_in) {
       return {
         ...base,
@@ -294,7 +394,6 @@ export class RunDailyLessonsCronUseCase
         error instanceof Error ? error.message : String(error);
 
       // Send failed before a confirmed delivery: mark FAILED so the claim becomes retryable.
-      // No duplicate was sent because the provider call failed.
       try {
         const failedDelivery = await this.deliveries.update(claim.delivery.id, {
           status: LessonDeliveryStatus.FAILED,
@@ -331,7 +430,6 @@ export class RunDailyLessonsCronUseCase
     }
 
     // Provider accepted the send. Persist SENT before/with pointer advance.
-    // IMPORTANT: do NOT mark FAILED after this point; that would risk duplicate sends.
     const sentAt = this.clock.now();
     let updatedDelivery: LessonDelivery | null;
     try {
@@ -344,8 +442,6 @@ export class RunDailyLessonsCronUseCase
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
-      // Critical: provider send likely succeeded but we could not persist SENT.
-      // Leave claim as-is to avoid duplicate resend.
       console.error(
         "[cron] send succeeded but delivery could not be marked SENT; leaving claim unchanged to avoid duplicate send (manual review required)",
         {
@@ -360,34 +456,11 @@ export class RunDailyLessonsCronUseCase
       throw error;
     }
 
-    try {
-      // Advance pointer after a successful send (HU-05/06/07). Pointer moves to next lesson.
-      await this.enrollments.update(enrollment.id, {
-        last_sent_at: sentAt,
-        current_order_index: targetOrder + 1,
-      });
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-      // Delivery is already SENT; next run will self-heal the pointer via SKIPPED_ALREADY_SENT.
-      console.error(
-        "[cron] delivery marked SENT but enrollment pointer update failed; next run will self-heal pointer",
-        {
-          scheduledForDate,
-          enrollmentId: enrollment.id,
-          lessonId: lesson.id,
-          deliveryId: (updatedDelivery ?? claim.delivery).id,
-          providerMessageId: sendResult.providerMessageId,
-          errorMessage,
-        },
-      );
-      return {
-        ...base,
-        outcome: "SENT",
-        lessonId: lesson.id,
-        deliveryId: (updatedDelivery ?? claim.delivery).id,
-      };
-    }
+    // Step 5: advance pointer only after a persisted successful send.
+    await this.enrollments.update(enrollment.id, {
+      current_order_index: targetOrder + 1,
+      last_sent_at: sentAt,
+    });
 
     return {
       ...base,
@@ -399,25 +472,18 @@ export class RunDailyLessonsCronUseCase
 
   private async healEnrollmentPointerIfStale(
     enrollment: Enrollment,
-    targetOrder: number,
+    sentOrder: number,
     sentAt: Date,
   ): Promise<void> {
-    if (enrollment.current_order_index !== targetOrder) return;
-
+    if (enrollment.current_order_index !== sentOrder) return;
     await this.enrollments.update(enrollment.id, {
-      current_order_index: targetOrder + 1,
+      current_order_index: sentOrder + 1,
       last_sent_at: enrollment.last_sent_at ?? sentAt,
-    });
-    console.info("[cron] self-healed stale enrollment pointer", {
-      enrollmentId: enrollment.id,
-      courseId: enrollment.course_id,
-      fromOrder: targetOrder,
-      toOrder: targetOrder + 1,
     });
   }
 
   private logItemOutcome(
-    scheduledForDate: ScheduledDate,
+    scheduledForDate: ScheduledDate | "DUE_NOW",
     item: RunDailyLessonsCronItemResult,
   ): void {
     const payload = {
@@ -425,25 +491,27 @@ export class RunDailyLessonsCronUseCase
       enrollmentId: item.enrollmentId,
       userId: item.userId,
       courseId: item.courseId,
-      lessonId: item.lessonId ?? null,
-      deliveryId: item.deliveryId ?? null,
+      lessonId: item.lessonId,
+      deliveryId: item.deliveryId,
       outcome: item.outcome,
+      errorMessage: item.errorMessage,
     };
 
     if (item.outcome === "FAILED_SEND") {
-      console.error("[cron] delivery failed (retryable on next run)", {
-        ...payload,
-        errorMessage: item.errorMessage ?? "unknown error",
-      });
+      console.error("[cron] enrollment processing failed", payload);
       return;
     }
 
-    if (item.outcome === "SENT") {
-      console.info("[cron] delivery sent", payload);
+    if (
+      item.outcome === "SENT" ||
+      item.outcome === "COMPLETED_NO_LESSON" ||
+      item.outcome === "SKIPPED_READ_GATE" ||
+      item.outcome === "SKIPPED_ALREADY_SENT"
+    ) {
+      console.info("[cron] enrollment processed", payload);
       return;
     }
 
-    // Skips/completions are expected idempotent outcomes; keep them visible for traceability.
-    console.info("[cron] enrollment skipped/no-op", payload);
+    console.warn("[cron] enrollment skipped", payload);
   }
 }

@@ -201,6 +201,7 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
       whatsapp,
       clock,
       ids,
+      courses,
     ),
     markDeliveryRead,
   };
