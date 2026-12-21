@@ -113,6 +113,7 @@ describe("createContainer", () => {
     const enrollmentRepository = {
       findById: noop,
       findByUserAndCourse: noop,
+      list: noop,
       listByUserId: noop,
       listByCourseId: noop,
       listActive: noop,

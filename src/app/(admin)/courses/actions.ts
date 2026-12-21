@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getContainer } from "@/infrastructure/container";
+import { toUserErrorMessage } from "../_lib/errors";
 
 export type CourseFormState = {
   status: "idle" | "success" | "error";
@@ -12,13 +13,6 @@ export type CourseFormState = {
 function readString(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value : "";
-}
-
-function friendlyError(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-  return fallback;
 }
 
 export async function createCourseAction(
@@ -50,7 +44,7 @@ export async function createCourseAction(
   } catch (error) {
     return {
       status: "error",
-      message: friendlyError(
+      message: toUserErrorMessage(
         error,
         "No se pudo crear el curso. Revisa los datos e intenta de nuevo.",
       ),
@@ -68,7 +62,6 @@ export async function updateCourseAction(
   const title = readString(formData, "title");
   const description = readString(formData, "description");
   const sendTimeLocal = readString(formData, "send_time_local");
-  const isPublished = formData.get("is_published") === "on";
 
   if (!courseId) {
     return {
@@ -83,7 +76,6 @@ export async function updateCourseAction(
       title,
       description,
       send_time_local: sendTimeLocal,
-      is_published: isPublished,
     });
 
     revalidatePath("/courses");
@@ -96,7 +88,7 @@ export async function updateCourseAction(
   } catch (error) {
     return {
       status: "error",
-      message: friendlyError(
+      message: toUserErrorMessage(
         error,
         "No se pudo actualizar el curso. Revisa los datos e intenta de nuevo.",
       ),
@@ -129,7 +121,7 @@ export async function setCoursePublishedAction(
   } catch (error) {
     return {
       ok: false,
-      message: friendlyError(
+      message: toUserErrorMessage(
         error,
         "No se pudo cambiar el estado de publicación.",
       ),

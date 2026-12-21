@@ -26,3 +26,10 @@ Alcance: `src/app/(admin)/courses/*`, `users/*`, `deliveries/*`, `layout/nav/sou
 - Delegación a use cases desde server actions; sin imports de adapters/domain rules en app.
 - Estados vacíos/carga/error/éxito presentes en pantallas principales.
 - Cobertura funcional base HU-01..04 y soporte HU-10.
+
+## Estado de corrección (MEDIUM)
+- **#1 corregido (frontend):** edición de curso ya no envía `is_published`; publicar/despublicar queda solo en toggle dedicado. Se resetea estado del form al abrir edición.
+- **#2 corregido (frontend):** helper UI-only `src/app/(admin)/_lib/errors.ts` mapea errores conocidos a español y oculta detalles internos (fallback genérico).
+- **#3 corregido (frontend):** simulador de lectura gated por `NEXT_PUBLIC_ENABLE_READ_SIMULATOR==="true"` o entorno no productivo; server action también bloquea mutación; UI muestra modo solo lectura cuando está deshabilitado.
+- **#4 corregido (backend+UI):** `ListDeliveries` incluye `enrollment_id/current_order_index/last_sent_at`; nuevo `ListEnrollmentsUseCase` + `EnrollmentRepositoryPort.list()` + wiring container; UI de entregas y usuarios muestra estado de inscripción (lección actual, último envío, estado).
+- Verificación: `npm run lint` ✅, `npm run typecheck` ✅, `npm test` ✅ (15 archivos, 122 tests).

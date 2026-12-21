@@ -5,6 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { getContainer } from "@/infrastructure/container";
+import { toUserErrorMessage } from "../../../_lib/errors";
 
 export type LessonFormState = {
   status: "idle" | "success" | "error";
@@ -36,12 +37,6 @@ function parseContentType(value: string): ContentType | null {
   return null;
 }
 
-function friendlyError(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-  return fallback;
-}
 
 function safeFileName(name: string): string {
   const base = path.basename(name).replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -151,7 +146,7 @@ export async function createLessonAction(
   } catch (error) {
     return {
       status: "error",
-      message: friendlyError(
+      message: toUserErrorMessage(
         error,
         "No se pudo crear la lección. Revisa los datos e intenta de nuevo.",
       ),
@@ -260,7 +255,7 @@ export async function updateLessonAction(
   } catch (error) {
     return {
       status: "error",
-      message: friendlyError(
+      message: toUserErrorMessage(
         error,
         "No se pudo actualizar la lección. Revisa los datos e intenta de nuevo.",
       ),
@@ -295,7 +290,7 @@ export async function deleteLessonAction(
   } catch (error) {
     return {
       status: "error",
-      message: friendlyError(error, "No se pudo eliminar la lección."),
+      message: toUserErrorMessage(error, "No se pudo eliminar la lección."),
     };
   }
 }

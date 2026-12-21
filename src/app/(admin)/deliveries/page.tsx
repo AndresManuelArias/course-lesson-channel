@@ -13,6 +13,13 @@ type SearchParams = Promise<{
   enrollmentId?: string | string[];
 }>;
 
+function isReadSimulatorEnabled(): boolean {
+  return (
+    process.env.NEXT_PUBLIC_ENABLE_READ_SIMULATOR === "true" ||
+    process.env.NODE_ENV !== "production"
+  );
+}
+
 function pickOne(value: string | string[] | undefined): string {
   if (Array.isArray(value)) return value[0] ?? "";
   return value ?? "";
@@ -94,8 +101,14 @@ async function DeliveriesPanel({
   const userId = pickOne(params.userId).trim();
   const enrollmentId = pickOne(params.enrollmentId).trim();
 
-  const { listUsers, listCourses, listLessonsByCourse, listDeliveries } =
-    getContainer().useCases;
+  const {
+    listUsers,
+    listCourses,
+    listLessonsByCourse,
+    listDeliveries,
+    listEnrollments,
+  } = getContainer().useCases;
+  const simulatorEnabled = isReadSimulatorEnabled();
 
   const [users, courses] = await Promise.all([
     listUsers.execute({}),
@@ -110,19 +123,29 @@ async function DeliveriesPanel({
   const hasFilter = Boolean(userId || enrollmentId);
 
   let items: Awaited<ReturnType<typeof listDeliveries.execute>> = [];
+  let userEnrollments: Awaited<ReturnType<typeof listEnrollments.execute>> = [];
   let loadError = "";
 
   if (hasFilter) {
     try {
-      items = await listDeliveries.execute({
-        userId: userId || undefined,
-        enrollmentId: enrollmentId || undefined,
-      });
+      [items, userEnrollments] = await Promise.all([
+        listDeliveries.execute({
+          userId: userId || undefined,
+          enrollmentId: enrollmentId || undefined,
+        }),
+        userId
+          ? listEnrollments.execute({ userId })
+          : Promise.resolve([]),
+      ]);
     } catch (error) {
-      loadError =
-        error instanceof Error && error.message.trim()
-          ? error.message
-          : "No se pudieron cargar las entregas.";
+      const msg = error instanceof Error ? error.message : "";
+      if (/^User not found/i.test(msg)) {
+        loadError = "No se encontró el usuario seleccionado.";
+      } else if (/^Enrollment not found/i.test(msg)) {
+        loadError = "No se encontró la inscripción indicada.";
+      } else {
+        loadError = "No se pudieron cargar las entregas. Intenta de nuevo.";
+      }
     }
   }
 
@@ -233,6 +256,68 @@ async function DeliveriesPanel({
           </form>
         </div>
       </section>
+
+      {userId && !loadError ? (
+        <section className="panel" aria-labelledby="enrollments-state-title">
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title" id="enrollments-state-title">
+                Estado de inscripciones
+              </h2>
+              <p className="panel-sub">
+                Seguimiento por usuario: lección actual y último envío.
+              </p>
+            </div>
+          </div>
+          <div className="panel-body">
+            {userEnrollments.length === 0 ? (
+              <p className="field-help" style={{ margin: 0 }}>
+                Este usuario no tiene inscripciones.
+              </p>
+            ) : (
+              <ul className="course-list" style={{ gap: 10 }}>
+                {userEnrollments.map((enrollment) => {
+                  const course = courseById.get(enrollment.course_id);
+                  return (
+                    <li key={enrollment.id}>
+                      <div className="notice" style={{ margin: 0 }}>
+                        <div className="course-title-row" style={{ marginBottom: 6 }}>
+                          <strong className="lesson-course-name">
+                            {course ? course.title : "Curso no disponible"}
+                          </strong>
+                          <span
+                            className={`badge ${enrollment.status === "ACTIVE" ? "badge-published" : "badge-draft"}`}
+                          >
+                            <span className="badge-dot" aria-hidden="true" />
+                            {enrollmentStatusLabel(enrollment.status)}
+                          </span>
+                        </div>
+                        <div className="course-meta">
+                          <span className="meta-item">
+                            <span>
+                              Lección actual: <strong>#{enrollment.current_order_index}</strong>
+                            </span>
+                          </span>
+                          <span className="meta-item">
+                            <span>
+                              Último envío: <strong>{formatDateTime(enrollment.last_sent_at)}</strong>
+                            </span>
+                          </span>
+                          <span className="meta-item">
+                            <span>
+                              Inscripción: <code className="delivery-code">{enrollment.id}</code>
+                            </span>
+                          </span>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
+      ) : null}
 
       <section className="courses-section" aria-labelledby="deliveries-list-title">
         <div className="section-head">
@@ -372,7 +457,7 @@ async function DeliveriesPanel({
                       </div>
 
                       <div className="delivery-side">
-                        {isSentOrDelivered ? (
+                        {isSentOrDelivered && simulatorEnabled ? (
                           <MarkReadButton deliveryId={delivery.id} viewed={viewed} />
                         ) : viewed ? (
                           <p className="delivery-read-note" aria-label="Lectura registrada">
@@ -380,6 +465,11 @@ async function DeliveriesPanel({
                               ✓
                             </span>
                             Lectura registrada
+                          </p>
+                        ) : isSentOrDelivered && !viewed ? (
+                          <p className="delivery-read-note delivery-read-note-muted" aria-label="Lectura pendiente">
+                            <span className="delivery-gate-dot" aria-hidden="true" />
+                            Pendiente de lectura (solo lectura)
                           </p>
                         ) : null}
                         {!viewed && isSentOrDelivered ? (
@@ -423,6 +513,14 @@ async function DeliveriesPanel({
                         <dd>
                           <code className="delivery-code">{delivery.enrollment_id}</code>
                         </dd>
+                      </div>
+                      <div className="delivery-meta-item">
+                        <dt>Lección actual (inscripción)</dt>
+                        <dd>#{item.current_order_index}</dd>
+                      </div>
+                      <div className="delivery-meta-item">
+                        <dt>Último envío (inscripción)</dt>
+                        <dd>{formatDateTime(item.last_sent_at)}</dd>
                       </div>
                       <div className="delivery-meta-item">
                         <dt>ID proveedor</dt>
@@ -480,6 +578,8 @@ export default function DeliveriesPage({
 }: {
   searchParams: SearchParams;
 }) {
+  const simulatorEnabled = isReadSimulatorEnabled();
+
   return (
     <div>
       <div className="page-header">
@@ -498,9 +598,9 @@ export default function DeliveriesPage({
         <div className="simulator-card-head">
           <div>
             <div className="simulator-badge-row">
-              <span className="simulator-badge">
+              <span className={`simulator-badge ${simulatorEnabled ? "" : "simulator-badge-muted"}`.trim()}>
                 <span className="simulator-badge-dot" aria-hidden="true" />
-                Simulador local · dev
+                {simulatorEnabled ? "Simulador local · dev" : "Simulador deshabilitado"}
               </span>
             </div>
             <h2 className="simulator-title" id="simulator-title">
@@ -517,57 +617,71 @@ export default function DeliveriesPage({
           </Link>
         </div>
 
-        <ol className="simulator-steps">
-          <li className="simulator-step">
-            <span className="simulator-step-num" aria-hidden="true">
-              1
-            </span>
-            <div>
-              <p className="simulator-step-title">Envía la lección pendiente</p>
-              <p className="simulator-step-text">
-                Ejecuta el cron de entregas{" "}
-                <code className="delivery-code">GET /api/cron/daily-lessons</code>{" "}
-                (o POST).
-              </p>
-            </div>
-          </li>
-          <li className="simulator-step">
-            <span className="simulator-step-num" aria-hidden="true">
-              2
-            </span>
-            <div>
-              <p className="simulator-step-title">Marca la entrega como leída</p>
-              <p className="simulator-step-text">
-                En la fila correspondiente pulsa{" "}
-                <strong>“Simular lectura (dev)”</strong>. Simula la confirmación
-                de lectura de WhatsApp.
-              </p>
-            </div>
-          </li>
-          <li className="simulator-step">
-            <span className="simulator-step-num" aria-hidden="true">
-              3
-            </span>
-            <div>
-              <p className="simulator-step-title">Vuelve a ejecutar el cron</p>
-              <p className="simulator-step-text">
-                Si estaba leída, avanza a la siguiente lección. Si era la última,
-                la inscripción queda <strong>COMPLETADA</strong>.
-              </p>
-            </div>
-          </li>
-        </ol>
+        {simulatorEnabled ? (
+          <>
+            <ol className="simulator-steps">
+              <li className="simulator-step">
+                <span className="simulator-step-num" aria-hidden="true">
+                  1
+                </span>
+                <div>
+                  <p className="simulator-step-title">Envía la lección pendiente</p>
+                  <p className="simulator-step-text">
+                    Ejecuta el cron de entregas{" "}
+                    <code className="delivery-code">GET /api/cron/daily-lessons</code>{" "}
+                    (o POST).
+                  </p>
+                </div>
+              </li>
+              <li className="simulator-step">
+                <span className="simulator-step-num" aria-hidden="true">
+                  2
+                </span>
+                <div>
+                  <p className="simulator-step-title">Marca la entrega como leída</p>
+                  <p className="simulator-step-text">
+                    En la fila correspondiente pulsa{" "}
+                    <strong>“Simular lectura (dev)”</strong>. Simula la confirmación
+                    de lectura de WhatsApp.
+                  </p>
+                </div>
+              </li>
+              <li className="simulator-step">
+                <span className="simulator-step-num" aria-hidden="true">
+                  3
+                </span>
+                <div>
+                  <p className="simulator-step-title">Vuelve a ejecutar el cron</p>
+                  <p className="simulator-step-text">
+                    Si estaba leída, avanza a la siguiente lección. Si era la última,
+                    la inscripción queda <strong>COMPLETADA</strong>.
+                  </p>
+                </div>
+              </li>
+            </ol>
 
-        <p className="simulator-footnote">
-          Endpoint directo:{" "}
-          <code className="delivery-code">POST /api/simulator/read</code>{" "}
-          <span className="simulator-footnote-sep" aria-hidden="true">
-            ·
-          </span>{" "}
-          <Link className="inline-link" href="/api-docs">
-            Documentación de API
-          </Link>
-        </p>
+            <p className="simulator-footnote">
+              Endpoint directo:{" "}
+              <code className="delivery-code">POST /api/simulator/read</code>{" "}
+              <span className="simulator-footnote-sep" aria-hidden="true">
+                ·
+              </span>{" "}
+              <Link className="inline-link" href="/api-docs">
+                Documentación de API
+              </Link>
+            </p>
+          </>
+        ) : (
+          <div className="notice simulator-readonly-note" role="status">
+            <span aria-hidden="true">◎</span>
+            <span>
+              Modo solo lectura: la simulación de lectura está deshabilitada en este
+              entorno. Para habilitarla en desarrollo/local, define{" "}
+              <code className="delivery-code">NEXT_PUBLIC_ENABLE_READ_SIMULATOR=true</code>.
+              En producción se recomienda mantenerla deshabilitada.
+            </span>
+          </div>
+        )}
       </section>
 
       <Suspense fallback={<DeliveriesLoading />}>

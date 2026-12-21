@@ -47,6 +47,13 @@ export class PrismaEnrollmentRepository implements EnrollmentRepositoryPort {
     return row ? toDomain(row) : null;
   }
 
+  async list(): Promise<Enrollment[]> {
+    const rows = await this.prisma.enrollment.findMany({
+      orderBy: { created_at: "asc" },
+    });
+    return rows.map(toDomain);
+  }
+
   async listByUserId(userId: string): Promise<Enrollment[]> {
     const rows = await this.prisma.enrollment.findMany({
       where: { user_id: userId },

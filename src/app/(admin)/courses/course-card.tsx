@@ -49,6 +49,7 @@ function formatDate(iso: string): string {
 export function CourseCard({ course }: { course: CourseCardData }) {
   const [editing, setEditing] = useState(false);
   const [editTime, setEditTime] = useState<string | null>(course.send_time_local);
+  const [editSession, setEditSession] = useState(0);
   const [publishPending, startPublishTransition] = useTransition();
   const [feedback, setFeedback] = useState<{
     ok: boolean;
@@ -139,8 +140,13 @@ export function CourseCard({ course }: { course: CourseCardData }) {
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => {
-              setEditing((v) => !v);
+              const next = !editing;
+              setEditing(next);
               setFeedback(null);
+              if (next) {
+                setEditTime(course.send_time_local);
+                setEditSession((n) => n + 1);
+              }
             }}
             aria-expanded={editing}
             aria-controls={`edit-course-${course.id}`}
@@ -186,7 +192,7 @@ export function CourseCard({ course }: { course: CourseCardData }) {
             <h4 className="edit-panel-title">Editar curso</h4>
           </div>
 
-          <form action={formAction}>
+          <form key={`${course.id}-${editSession}`} action={formAction}>
             <input type="hidden" name="courseId" value={course.id} />
             <div className="form-grid">
               <div className="field">
@@ -248,23 +254,6 @@ export function CourseCard({ course }: { course: CourseCardData }) {
                   maxLength={500}
                   rows={3}
                 />
-              </div>
-
-              <div className="field full">
-                <label className="checkbox-row" htmlFor={`published-${course.id}`}>
-                  <input
-                    id={`published-${course.id}`}
-                    name="is_published"
-                    type="checkbox"
-                    defaultChecked={course.is_published}
-                  />
-                  <span>
-                    Curso publicado
-                    <small>
-                      Desmarca para volver a borrador.
-                    </small>
-                  </span>
-                </label>
               </div>
             </div>
 

@@ -19,6 +19,18 @@ function formatDate(value: Date): string {
   }).format(value);
 }
 
+function formatDateTime(value: Date | null): string {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("es-CO", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(value);
+}
+
+function enrollmentStatusLabel(status: string): string {
+  return status === "COMPLETED" ? "Completada" : "Activa";
+}
+
 type UserRow = {
   id: string;
   name: string;
@@ -30,10 +42,11 @@ type UserRow = {
 };
 
 async function UsersPanel() {
-  const { listUsers, listCourses } = getContainer().useCases;
-  const [users, courses] = await Promise.all([
+  const { listUsers, listCourses, listEnrollments } = getContainer().useCases;
+  const [users, courses, enrollments] = await Promise.all([
     listUsers.execute({}),
     listCourses.execute({}),
+    listEnrollments.execute({}),
   ]);
 
   const orderedUsers = [...users].sort(
@@ -64,6 +77,14 @@ async function UsersPanel() {
       title: course.title,
       is_published: course.is_published,
     }));
+
+  const courseById = new Map(courses.map((course) => [course.id, course]));
+  const enrollmentsByUserId = new Map<string, typeof enrollments>();
+  for (const enrollment of enrollments) {
+    const list = enrollmentsByUserId.get(enrollment.user_id) ?? [];
+    list.push(enrollment);
+    enrollmentsByUserId.set(enrollment.user_id, list);
+  }
 
   const activeCount = rows.filter((u) => u.is_active).length;
   const optedInCount = rows.filter((u) => u.opted_in).length;
@@ -191,6 +212,57 @@ async function UsersPanel() {
                             Registrado: <strong>{user.created_at}</strong>
                           </span>
                         </span>
+                      </div>
+
+                      <div style={{ marginTop: 14 }}>
+                        <p className="label" style={{ marginBottom: 8 }}>
+                          Inscripciones
+                        </p>
+                        {(enrollmentsByUserId.get(user.id) ?? []).length === 0 ? (
+                          <p className="field-help" style={{ margin: 0 }}>
+                            Sin inscripciones.
+                          </p>
+                        ) : (
+                          <ul className="course-list" style={{ gap: 8 }}>
+                            {(enrollmentsByUserId.get(user.id) ?? []).map((enrollment) => {
+                              const course = courseById.get(enrollment.course_id);
+                              return (
+                                <li key={enrollment.id}>
+                                  <div className="notice" style={{ margin: 0 }}>
+                                    <div className="course-title-row" style={{ marginBottom: 6 }}>
+                                      <strong className="lesson-course-name">
+                                        {course ? course.title : "Curso no disponible"}
+                                      </strong>
+                                      <span
+                                        className={`badge ${enrollment.status === "ACTIVE" ? "badge-published" : "badge-draft"}`}
+                                      >
+                                        <span className="badge-dot" aria-hidden="true" />
+                                        {enrollmentStatusLabel(enrollment.status)}
+                                      </span>
+                                    </div>
+                                    <div className="course-meta">
+                                      <span className="meta-item">
+                                        <span>
+                                          Lección actual: <strong>#{enrollment.current_order_index}</strong>
+                                        </span>
+                                      </span>
+                                      <span className="meta-item">
+                                        <span>
+                                          Último envío: <strong>{formatDateTime(enrollment.last_sent_at)}</strong>
+                                        </span>
+                                      </span>
+                                      <span className="meta-item">
+                                        <span>
+                                          ID: <code className="delivery-code">{enrollment.id}</code>
+                                        </span>
+                                      </span>
+                                    </div>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
                       </div>
                     </div>
                   </div>

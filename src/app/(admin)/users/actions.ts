@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getContainer } from "@/infrastructure/container";
+import { toUserErrorMessage } from "../_lib/errors";
 
 export type UserFormState = {
   status: "idle" | "success" | "error";
@@ -17,13 +18,6 @@ export type EnrollFormState = {
 function readString(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value : "";
-}
-
-function friendlyError(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-  return fallback;
 }
 
 export async function registerUserAction(
@@ -57,7 +51,7 @@ export async function registerUserAction(
   } catch (error) {
     return {
       status: "error",
-      message: friendlyError(
+      message: toUserErrorMessage(
         error,
         "No se pudo registrar el usuario. Revisa los datos e intenta de nuevo.",
       ),
@@ -98,7 +92,7 @@ export async function enrollUserAction(
   } catch (error) {
     return {
       status: "error",
-      message: friendlyError(
+      message: toUserErrorMessage(
         error,
         "No se pudo inscribir al usuario. Verifica que no esté ya inscrito en ese curso.",
       ),

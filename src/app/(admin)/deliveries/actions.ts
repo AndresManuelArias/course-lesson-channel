@@ -2,17 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { getContainer } from "@/infrastructure/container";
+import { toUserErrorMessage } from "../_lib/errors";
 
 export type MarkReadState = {
   status: "idle" | "success" | "error";
   message: string;
 };
 
-function friendlyError(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-  return fallback;
+function isReadSimulatorEnabled(): boolean {
+  return (
+    process.env.NEXT_PUBLIC_ENABLE_READ_SIMULATOR === "true" ||
+    process.env.NODE_ENV !== "production"
+  );
 }
 
 export async function markDeliveryReadAction(
@@ -20,6 +21,14 @@ export async function markDeliveryReadAction(
   formData: FormData,
 ): Promise<MarkReadState> {
   void _prevState;
+
+  if (!isReadSimulatorEnabled()) {
+    return {
+      status: "error",
+      message:
+        "El simulador de lectura está deshabilitado en este entorno. Actívalo con NEXT_PUBLIC_ENABLE_READ_SIMULATOR=true.",
+    };
+  }
 
   const deliveryId = formData.get("delivery_id");
   if (typeof deliveryId !== "string" || !deliveryId) {
@@ -51,7 +60,7 @@ export async function markDeliveryReadAction(
   } catch (error) {
     return {
       status: "error",
-      message: friendlyError(
+      message: toUserErrorMessage(
         error,
         "No se pudo marcar la entrega como leída.",
       ),

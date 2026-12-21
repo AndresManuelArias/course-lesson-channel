@@ -25,6 +25,7 @@ export interface EnrollmentRepositoryPort {
     userId: string,
     courseId: string,
   ): Promise<Enrollment | null>;
+  list(): Promise<Enrollment[]>;
   listByUserId(userId: string): Promise<Enrollment[]>;
   listByCourseId(courseId: string): Promise<Enrollment[]>;
   /** Active enrollments eligible for cron processing. */

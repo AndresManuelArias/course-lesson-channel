@@ -27,6 +27,7 @@ import { ListLessonsByCourseUseCase } from "./list-lessons-by-course";
 import { RegisterUserUseCase } from "./register-user";
 import { EnrollUserInCourseUseCase } from "./enroll-user-in-course";
 import { ListDeliveriesUseCase } from "./list-deliveries";
+import { ListEnrollmentsUseCase } from "./list-enrollments";
 
 const fixedNow = new Date("2026-02-01T12:00:00Z");
 
@@ -236,6 +237,7 @@ describe("application use cases (F1.6)", () => {
     const enrollments: EnrollmentRepositoryPort = {
       findById: vi.fn(),
       findByUserAndCourse: vi.fn().mockResolvedValue(null),
+      list: vi.fn().mockResolvedValue([]),
       listByUserId: vi.fn(),
       listByCourseId: vi.fn(),
       listActive: vi.fn(),
@@ -281,6 +283,7 @@ describe("application use cases (F1.6)", () => {
     const enrollments: EnrollmentRepositoryPort = {
       findById: vi.fn(),
       findByUserAndCourse: vi.fn().mockResolvedValue(null),
+      list: vi.fn().mockResolvedValue([]),
       listByUserId: vi.fn(),
       listByCourseId: vi.fn(),
       listActive: vi.fn(),
@@ -329,7 +332,7 @@ describe("application use cases (F1.6)", () => {
     ).rejects.toThrow("Enrollment already exists");
   });
 
-  it("ListDeliveries returns delivery history with enrollment status (HU-04)", async () => {
+  it("ListDeliveries returns delivery history with enrollment context (HU-04)", async () => {
     const deliveries: LessonDeliveryRepositoryPort = {
       findById: vi.fn(),
       findByEnrollmentLessonAndScheduledDate: vi.fn(),
@@ -343,8 +346,15 @@ describe("application use cases (F1.6)", () => {
       update: vi.fn(),
     };
     const enrollments: EnrollmentRepositoryPort = {
-      findById: vi.fn().mockResolvedValue(makeEnrollment({ status: EnrollmentStatus.ACTIVE })),
+      findById: vi.fn().mockResolvedValue(
+        makeEnrollment({
+          status: EnrollmentStatus.ACTIVE,
+          current_order_index: 2,
+          last_sent_at: fixedNow,
+        }),
+      ),
       findByUserAndCourse: vi.fn(),
+      list: vi.fn().mockResolvedValue([]),
       listByUserId: vi.fn(),
       listByCourseId: vi.fn(),
       listActive: vi.fn(),
@@ -358,8 +368,11 @@ describe("application use cases (F1.6)", () => {
     expect(result).toEqual([
       {
         delivery: makeDelivery(),
+        enrollment_id: "enr-1",
         enrollment_status: EnrollmentStatus.ACTIVE,
         course_id: "course-1",
+        current_order_index: 2,
+        last_sent_at: fixedNow,
       },
     ]);
   });
@@ -372,6 +385,77 @@ describe("application use cases (F1.6)", () => {
     await expect(uc.execute({})).rejects.toThrow(
       "Either enrollmentId or userId is required",
     );
+  });
+
+  it("ListDeliveries by userId includes enrollment context (HU-04)", async () => {
+    const deliveries: LessonDeliveryRepositoryPort = {
+      findById: vi.fn(),
+      findByEnrollmentLessonAndScheduledDate: vi.fn(),
+      findByEnrollmentAndLesson: vi.fn(),
+      findByProviderMessageId: vi.fn().mockResolvedValue(null),
+      listByEnrollmentId: vi.fn(),
+      listByUserId: vi.fn().mockResolvedValue([makeDelivery({ enrollment_id: "enr-1" })]),
+      create: vi.fn(),
+      claimForSend: vi.fn(),
+      markViewedIfNull: vi.fn().mockResolvedValue({ outcome: "NOT_FOUND" }),
+      update: vi.fn(),
+    };
+    const enrollments: EnrollmentRepositoryPort = {
+      findById: vi.fn(),
+      findByUserAndCourse: vi.fn(),
+      list: vi.fn().mockResolvedValue([]),
+      listByUserId: vi.fn().mockResolvedValue([
+        makeEnrollment({
+          id: "enr-1",
+          current_order_index: 3,
+          last_sent_at: fixedNow,
+          status: EnrollmentStatus.ACTIVE,
+        }),
+      ]),
+      listByCourseId: vi.fn(),
+      listActive: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+    };
+
+    const uc = new ListDeliveriesUseCase(deliveries, enrollments);
+    const result = await uc.execute({ userId: "user-1" });
+
+    expect(result).toEqual([
+      {
+        delivery: makeDelivery({ enrollment_id: "enr-1" }),
+        enrollment_id: "enr-1",
+        enrollment_status: EnrollmentStatus.ACTIVE,
+        course_id: "course-1",
+        current_order_index: 3,
+        last_sent_at: fixedNow,
+      },
+    ]);
+  });
+
+  it("ListEnrollments lists by user and falls back to all (HU-04)", async () => {
+    const enrollmentsList = [makeEnrollment({ id: "enr-1" })];
+    const enrollments: EnrollmentRepositoryPort = {
+      findById: vi.fn(),
+      findByUserAndCourse: vi.fn(),
+      list: vi.fn().mockResolvedValue(enrollmentsList),
+      listByUserId: vi.fn().mockResolvedValue(enrollmentsList),
+      listByCourseId: vi.fn().mockResolvedValue(enrollmentsList),
+      listActive: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+    };
+
+    const uc = new ListEnrollmentsUseCase(enrollments);
+
+    await expect(uc.execute({ userId: "user-1" })).resolves.toEqual(enrollmentsList);
+    expect(enrollments.listByUserId).toHaveBeenCalledWith("user-1");
+
+    await expect(uc.execute({ courseId: "course-1" })).resolves.toEqual(enrollmentsList);
+    expect(enrollments.listByCourseId).toHaveBeenCalledWith("course-1");
+
+    await expect(uc.execute({})).resolves.toEqual(enrollmentsList);
+    expect(enrollments.list).toHaveBeenCalled();
   });
 
   it("UpdateLesson updates lesson fields and trims title", async () => {

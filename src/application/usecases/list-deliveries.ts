@@ -12,13 +12,16 @@ export interface ListDeliveriesInput {
 
 export interface DeliveryHistoryItem {
   delivery: LessonDelivery;
+  enrollment_id: string;
   enrollment_status: EnrollmentStatus;
   course_id: string;
+  current_order_index: number;
+  last_sent_at: Date | null;
 }
 
 /**
  * Admin delivery history/status listing (HU-04).
- * Returns deliveries with the current enrollment status for context.
+ * Returns deliveries with enrollment context for follow-up.
  */
 export class ListDeliveriesUseCase
   implements UseCase<ListDeliveriesInput, DeliveryHistoryItem[]>
@@ -44,8 +47,11 @@ export class ListDeliveriesUseCase
       );
       return deliveries.map((delivery) => ({
         delivery,
+        enrollment_id: enrollment.id,
         enrollment_status: enrollment.status,
         course_id: enrollment.course_id,
+        current_order_index: enrollment.current_order_index,
+        last_sent_at: enrollment.last_sent_at,
       }));
     }
 
@@ -63,8 +69,11 @@ export class ListDeliveriesUseCase
       return [
         {
           delivery,
+          enrollment_id: enrollment.id,
           enrollment_status: enrollment.status,
           course_id: enrollment.course_id,
+          current_order_index: enrollment.current_order_index,
+          last_sent_at: enrollment.last_sent_at,
         },
       ];
     });

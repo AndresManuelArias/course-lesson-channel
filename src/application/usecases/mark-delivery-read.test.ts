@@ -92,6 +92,7 @@ function makeRepos(overrides?: {
   const enrollments: EnrollmentRepositoryPort = {
     findById: vi.fn().mockResolvedValue(makeEnrollment()),
     findByUserAndCourse: vi.fn(),
+    list: vi.fn().mockResolvedValue([]),
     listByUserId: vi.fn(),
     listByCourseId: vi.fn(),
     listActive: vi.fn(),
