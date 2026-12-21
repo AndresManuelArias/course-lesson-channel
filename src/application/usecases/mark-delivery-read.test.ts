@@ -100,6 +100,7 @@ function makeRepos(overrides?: {
     update: vi.fn().mockImplementation(async (_id, patch) =>
       makeEnrollment({ ...(patch as Partial<Enrollment>) }),
     ),
+    deleteById: vi.fn().mockResolvedValue(false),
     ...overrides?.enrollments,
   };
 

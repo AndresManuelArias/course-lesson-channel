@@ -8,6 +8,7 @@ export * from "./list-lessons-by-course";
 export * from "./list-users";
 export * from "./register-user";
 export * from "./enroll-user-in-course";
+export * from "./unenroll-user-from-course";
 export * from "./list-enrollments";
 export * from "./list-deliveries";
 export * from "./run-daily-lessons-cron";

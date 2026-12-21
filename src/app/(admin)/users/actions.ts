@@ -15,6 +15,11 @@ export type EnrollFormState = {
   message: string;
 };
 
+export type UnenrollFormState = {
+  status: "idle" | "success" | "error";
+  message: string;
+};
+
 function readString(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value : "";
@@ -111,6 +116,48 @@ export async function enrollUserAction(
       message: toUserErrorMessage(
         error,
         "No se pudo inscribir al usuario. Verifica que no esté ya inscrito en ese curso.",
+      ),
+    };
+  }
+}
+
+export async function unenrollUserAction(
+  _prevState: UnenrollFormState,
+  formData: FormData,
+): Promise<UnenrollFormState> {
+  void _prevState;
+
+  const enrollmentId = readString(formData, "enrollment_id").trim();
+  const userId = readString(formData, "user_id").trim();
+  const courseId = readString(formData, "course_id").trim();
+
+  if (!enrollmentId && !(userId && courseId)) {
+    return {
+      status: "error",
+      message: "No se pudo identificar la inscripción a eliminar.",
+    };
+  }
+
+  try {
+    await getContainer().useCases.unenrollUserFromCourse.execute({
+      enrollmentId: enrollmentId || undefined,
+      userId: userId || undefined,
+      courseId: courseId || undefined,
+    });
+
+    revalidatePath("/users");
+    revalidatePath("/deliveries");
+
+    return {
+      status: "success",
+      message: "Inscripción eliminada. El usuario ya no recibirá este curso.",
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      message: toUserErrorMessage(
+        error,
+        "No se pudo quitar la inscripción. Intenta de nuevo.",
       ),
     };
   }

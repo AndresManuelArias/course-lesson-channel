@@ -243,6 +243,7 @@ describe("application use cases (F1.6)", () => {
       listActive: vi.fn(),
       create: vi.fn().mockImplementation(async (r) => makeEnrollment({ ...r })),
       update: vi.fn(),
+      deleteById: vi.fn().mockResolvedValue(false),
     };
     const users: UserRepositoryPort = {
       findById: vi.fn().mockResolvedValue(makeUser()),
@@ -289,6 +290,7 @@ describe("application use cases (F1.6)", () => {
       listActive: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn().mockResolvedValue(false),
     };
     const users: UserRepositoryPort = {
       findById: vi.fn().mockResolvedValue(null),
@@ -360,6 +362,7 @@ describe("application use cases (F1.6)", () => {
       listActive: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn().mockResolvedValue(false),
     };
 
     const uc = new ListDeliveriesUseCase(deliveries, enrollments);
@@ -416,6 +419,7 @@ describe("application use cases (F1.6)", () => {
       listActive: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn().mockResolvedValue(false),
     };
 
     const uc = new ListDeliveriesUseCase(deliveries, enrollments);
@@ -444,6 +448,7 @@ describe("application use cases (F1.6)", () => {
       listActive: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn().mockResolvedValue(false),
     };
 
     const uc = new ListEnrollmentsUseCase(enrollments);

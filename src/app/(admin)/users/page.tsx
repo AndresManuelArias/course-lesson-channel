@@ -6,6 +6,11 @@ import {
   type EnrollCourseOption,
   type EnrollUserOption,
 } from "./enroll-user-form";
+import {
+  UserEnrollmentManager,
+  type ManagedCourseOption,
+  type ManagedEnrollment,
+} from "./user-enrollment-manager";
 
 export const metadata = {
   title: "Usuarios | Holy Course Bible",
@@ -25,10 +30,6 @@ function formatDateTime(value: Date | null): string {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(value);
-}
-
-function enrollmentStatusLabel(status: string): string {
-  return status === "COMPLETED" ? "Completada" : "Activa";
 }
 
 type UserRow = {
@@ -70,20 +71,47 @@ async function UsersPanel() {
     is_active: user.is_active,
   }));
 
-  const courseOptions: EnrollCourseOption[] = [...courses]
-    .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
-    .map((course) => ({
+  const orderedCourses = [...courses].sort(
+    (a, b) => b.created_at.getTime() - a.created_at.getTime(),
+  );
+
+  const courseOptions: EnrollCourseOption[] = orderedCourses.map((course) => ({
+    id: course.id,
+    title: course.title,
+    is_published: course.is_published,
+  }));
+
+  const managedCourseOptions: ManagedCourseOption[] = orderedCourses.map(
+    (course) => ({
       id: course.id,
       title: course.title,
       is_published: course.is_published,
-    }));
+    }),
+  );
 
   const courseById = new Map(courses.map((course) => [course.id, course]));
-  const enrollmentsByUserId = new Map<string, typeof enrollments>();
+  const enrollmentsByUserId = new Map<string, ManagedEnrollment[]>();
   for (const enrollment of enrollments) {
     const list = enrollmentsByUserId.get(enrollment.user_id) ?? [];
-    list.push(enrollment);
+    const course = courseById.get(enrollment.course_id);
+    list.push({
+      id: enrollment.id,
+      course_id: enrollment.course_id,
+      course_title: course?.title ?? "Curso no disponible",
+      course_missing: !course,
+      status: enrollment.status === "COMPLETED" ? "COMPLETED" : "ACTIVE",
+      current_order_index: enrollment.current_order_index,
+      last_sent_at_label: formatDateTime(enrollment.last_sent_at),
+    });
     enrollmentsByUserId.set(enrollment.user_id, list);
+  }
+
+  // Stable display: active first, then by course title.
+  for (const list of enrollmentsByUserId.values()) {
+    list.sort((a, b) => {
+      if (a.status !== b.status) return a.status === "ACTIVE" ? -1 : 1;
+      return a.course_title.localeCompare(b.course_title, "es");
+    });
   }
 
   const activeCount = rows.filter((u) => u.is_active).length;
@@ -100,8 +128,8 @@ async function UsersPanel() {
               Usuarios registrados
             </h2>
             <p className="section-meta">
-              Contactos disponibles para inscribir en cursos. La inscripción
-              inicia en la lección 1.
+              Administra los cursos de cada usuario: inscribe nuevos cursos o
+              quita inscripciones cuando ya no deban recibirlas.
             </p>
           </div>
           <div className="stats-row" aria-label="Resumen de usuarios">
@@ -214,55 +242,13 @@ async function UsersPanel() {
                         </span>
                       </div>
 
-                      <div style={{ marginTop: 14 }}>
-                        <p className="label" style={{ marginBottom: 8 }}>
-                          Inscripciones
-                        </p>
-                        {(enrollmentsByUserId.get(user.id) ?? []).length === 0 ? (
-                          <p className="field-help" style={{ margin: 0 }}>
-                            Sin inscripciones.
-                          </p>
-                        ) : (
-                          <ul className="course-list" style={{ gap: 8 }}>
-                            {(enrollmentsByUserId.get(user.id) ?? []).map((enrollment) => {
-                              const course = courseById.get(enrollment.course_id);
-                              return (
-                                <li key={enrollment.id}>
-                                  <div className="notice" style={{ margin: 0 }}>
-                                    <div className="course-title-row" style={{ marginBottom: 6 }}>
-                                      <strong className="lesson-course-name">
-                                        {course ? course.title : "Curso no disponible"}
-                                      </strong>
-                                      <span
-                                        className={`badge ${enrollment.status === "ACTIVE" ? "badge-published" : "badge-draft"}`}
-                                      >
-                                        <span className="badge-dot" aria-hidden="true" />
-                                        {enrollmentStatusLabel(enrollment.status)}
-                                      </span>
-                                    </div>
-                                    <div className="course-meta">
-                                      <span className="meta-item">
-                                        <span>
-                                          Lección actual: <strong>#{enrollment.current_order_index}</strong>
-                                        </span>
-                                      </span>
-                                      <span className="meta-item">
-                                        <span>
-                                          Último envío: <strong>{formatDateTime(enrollment.last_sent_at)}</strong>
-                                        </span>
-                                      </span>
-                                      <span className="meta-item">
-                                        <span>
-                                          ID: <code className="delivery-code">{enrollment.id}</code>
-                                        </span>
-                                      </span>
-                                    </div>
-                                  </div>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
+                      <div style={{ marginTop: 16 }}>
+                        <UserEnrollmentManager
+                          userId={user.id}
+                          userName={user.name}
+                          enrollments={enrollmentsByUserId.get(user.id) ?? []}
+                          courses={managedCourseOptions}
+                        />
                       </div>
                     </div>
                   </div>
@@ -302,8 +288,8 @@ export default function UsersPage() {
           <h1 className="page-title">Usuarios</h1>
           <p className="page-lead">
             Registra personas con su WhatsApp y zona horaria, e inscríbelas en
-            un curso. Cada inscripción nueva comienza en la lección 1 en estado
-            activo.
+            cursos. Desde cada usuario puedes agregar o quitar cursos; una
+            inscripción nueva comienza en la lección 1 en estado activo.
           </p>
         </div>
       </div>

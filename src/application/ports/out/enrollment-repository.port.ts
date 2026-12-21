@@ -32,4 +32,5 @@ export interface EnrollmentRepositoryPort {
   listActive(): Promise<Enrollment[]>;
   create(record: CreateEnrollmentRecord): Promise<Enrollment>;
   update(id: string, patch: UpdateEnrollmentRecord): Promise<Enrollment | null>;
+  deleteById(id: string): Promise<boolean>;
 }

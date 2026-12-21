@@ -116,4 +116,14 @@ export class PrismaEnrollmentRepository implements EnrollmentRepositoryPort {
       throw error;
     }
   }
+
+  async deleteById(id: string): Promise<boolean> {
+    try {
+      await this.prisma.enrollment.delete({ where: { id } });
+      return true;
+    } catch (error) {
+      if (isRecordNotFoundError(error)) return false;
+      throw error;
+    }
+  }
 }

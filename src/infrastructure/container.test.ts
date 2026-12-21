@@ -143,6 +143,7 @@ describe("createContainer", () => {
       listActive: noop,
       create: noop,
       update: noop,
+      deleteById: noop,
     } as unknown as EnrollmentRepositoryPort;
     const lessonDeliveryRepository = {
       findById: noop,
@@ -177,6 +178,7 @@ describe("createContainer", () => {
     expect(container.useCases.listLessonsByCourse).toBeDefined();
     expect(container.useCases.registerUser).toBeDefined();
     expect(container.useCases.enrollUserInCourse).toBeDefined();
+    expect(container.useCases.unenrollUserFromCourse).toBeDefined();
     expect(container.useCases.listDeliveries).toBeDefined();
     expect(container.useCases.runDailyLessonsCron).toBeDefined();
     expect(container.useCases.markDeliveryRead).toBeDefined();
