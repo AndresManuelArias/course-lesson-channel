@@ -1178,7 +1178,7 @@ a {
 .time-picker-wrap .react-time-picker__inputGroup__input{color:var(--ink,#1f2a1f);background:transparent;outline:none;}
 .time-picker-wrap .react-time-picker__inputGroup__divider,.time-picker-wrap .react-time-picker__inputGroup__leadingZero{color:var(--ink,#1f2a1f);}
 .time-picker-wrap .react-time-picker__button{color:var(--ink,#1f2a1f);}
-.time-picker-wrap .react-time-picker__clock{background:#1f2a1f;border:1px solid #2f3a2f;border-radius:14px;box-shadow:0 14px 34px rgba(0,0,0,.28);}
+.time-picker-wrap .react-time-picker__clock{width:180px;height:180px;padding:14px;background:#1f2a1f;border:1px solid #2f3a2f;border-radius:14px;box-shadow:0 14px 34px rgba(0,0,0,.28);}
 .time-picker-wrap .react-clock__face{background:#243224;border-color:#4b6a56;}
 .time-picker-wrap .react-clock__mark__body,.time-picker-wrap .react-clock__hand__body{background:#f5f7f4;}
 .time-picker-wrap .react-clock__second-hand__body{background:#9fd3b5;}

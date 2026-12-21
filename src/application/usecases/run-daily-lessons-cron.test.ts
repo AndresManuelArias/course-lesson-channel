@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { EnrollmentStatus, LessonContentType, LessonDeliveryStatus } from "@/domain/entities";
-import type { Enrollment, Lesson, LessonDelivery, User } from "@/domain/entities";
+import type { Course, Enrollment, Lesson, LessonDelivery, User } from "@/domain/entities";
 import type {
   ClockPort,
+  CourseRepositoryPort,
   EnrollmentRepositoryPort,
   IdGeneratorPort,
   LessonDeliveryRepositoryPort,
@@ -44,6 +45,17 @@ const makeLesson = (overrides: Partial<Lesson> = {}): Lesson => ({
   external_url: null,
   caption: "Hola",
   created_at: fixedNow,
+  ...overrides,
+});
+
+const makeCourse = (overrides: Partial<Course> = {}): Course => ({
+  id: "course-1",
+  title: "Curso 1",
+  description: "Desc",
+  send_time_local: "07:00", // matches fixedNow (12:00Z) in America/Bogota (UTC-5)
+  is_published: true,
+  created_at: fixedNow,
+  updated_at: fixedNow,
   ...overrides,
 });
 
@@ -510,5 +522,233 @@ describe("RunDailyLessonsCronUseCase", () => {
     expect(result.results[0].outcome).toBe("SKIPPED_USER_NOT_ELIGIBLE");
     expect(result.skipped).toBe(1);
     expect(result.sent).toBe(0);
+  });
+
+  describe("dueNow mode (minute scheduling)", () => {
+    const makeCoursesRepo = (course: Course | null = makeCourse()): CourseRepositoryPort => ({
+      findById: vi.fn().mockResolvedValue(course),
+      list: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+    });
+
+    it("sends only when local time matches send_time_local and uses user's timezone local date as scheduledForDate", async () => {
+      // fixedNow = 2026-02-01T02:00:00Z => America/Bogota local is 2026-01-31 21:00
+      const boundaryNow = new Date("2026-02-01T02:00:00Z");
+      const clock: ClockPort = { now: () => boundaryNow };
+      const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+        enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment({ current_order_index: 1 })]) },
+        lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })) },
+        deliveries: {
+          claimForSend: vi.fn().mockResolvedValue({
+            delivery: makePendingDelivery({ id: "del-due" }),
+            claimed: true,
+          }),
+          update: vi.fn().mockImplementation(async (id, patch) => makeDelivery({ id, ...(patch as Partial<LessonDelivery>) })),
+        },
+        users: { findById: vi.fn().mockResolvedValue(makeUser({ timezone: "America/Bogota" })) },
+      });
+      const courses = makeCoursesRepo(makeCourse({ send_time_local: "21:00", is_published: true }));
+
+      const uc = new RunDailyLessonsCronUseCase(
+        enrollments,
+        lessons,
+        deliveries,
+        users,
+        whatsapp,
+        clock,
+        makeIds(["del-due"]),
+        courses,
+      );
+
+      const result = await uc.execute({ dueNow: true });
+
+      expect(whatsapp.sendLessonMessage).toHaveBeenCalledTimes(1);
+      expect(deliveries.claimForSend).toHaveBeenCalledWith({
+        id: "del-due",
+        user_id: "user-1",
+        enrollment_id: "enr-1",
+        lesson_id: "lesson-1",
+        scheduled_for_date: "2026-01-31", // local date in user's timezone, not UTC
+        created_at: boundaryNow,
+      });
+      expect(result).toMatchObject({ processed: 1, sent: 1, skipped: 0, failed: 0 });
+      expect(result.results[0]).toMatchObject({
+        outcome: "SENT",
+        scheduledForDate: "2026-01-31",
+      });
+    });
+
+    it("skips not-due enrollment (local time does not match send_time_local)", async () => {
+      // fixedNow 12:00Z => America/Bogota 07:00, but course sends at 08:00
+      const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+        enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment()]) },
+      });
+      const courses = makeCoursesRepo(makeCourse({ send_time_local: "08:00", is_published: true }));
+
+      const uc = new RunDailyLessonsCronUseCase(
+        enrollments, lessons, deliveries, users, whatsapp, makeClock(), makeIds(), courses,
+      );
+
+      const result = await uc.execute({ dueNow: true, onlyEnrollmentId: "enr-1" });
+
+      expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+      expect(deliveries.claimForSend).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ processed: 1, sent: 0, skipped: 1 });
+      expect(result.results[0]).toMatchObject({
+        outcome: "SKIPPED_NOT_DUE",
+        enrollmentId: "enr-1",
+        scheduledForDate: "2026-02-01",
+      });
+    });
+
+    it("does not process non-due enrollments when not targeted (stays quiet, no side effects)", async () => {
+      // fixedNow 12:00Z => Bogota 07:00, course sends at 09:00 => not due
+      const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+        enrollments: {
+          listActive: vi.fn().mockResolvedValue([
+            makeEnrollment({ id: "enr-a", course_id: "course-1" }),
+            makeEnrollment({ id: "enr-b", course_id: "course-1" }),
+          ]),
+        },
+      });
+      const courses = makeCoursesRepo(makeCourse({ send_time_local: "09:00", is_published: true }));
+
+      const uc = new RunDailyLessonsCronUseCase(
+        enrollments, lessons, deliveries, users, whatsapp, makeClock(), makeIds(), courses,
+      );
+
+      const result = await uc.execute({ dueNow: true });
+
+      expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+      expect(deliveries.claimForSend).not.toHaveBeenCalled();
+      expect(lessons.findByCourseAndOrder).not.toHaveBeenCalled();
+      expect(enrollments.update).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        scheduledForDate: "DUE_NOW",
+        processed: 0,
+        sent: 0,
+        skipped: 0,
+        failed: 0,
+      });
+      expect(result.results).toEqual([]);
+    });
+
+    it("skips invalid timezone (reported when onlyEnrollmentId is targeted)", async () => {
+      const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+        enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment()]) },
+        users: { findById: vi.fn().mockResolvedValue(makeUser({ timezone: "Mars/Olympus" })) },
+      });
+      const courses = makeCoursesRepo(makeCourse({ is_published: true }));
+
+      const uc = new RunDailyLessonsCronUseCase(
+        enrollments, lessons, deliveries, users, whatsapp, makeClock(), makeIds(), courses,
+      );
+
+      const result = await uc.execute({ dueNow: true, onlyEnrollmentId: "enr-1" });
+
+      expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+      expect(deliveries.claimForSend).not.toHaveBeenCalled();
+      expect(result.results[0]).toMatchObject({
+        outcome: "SKIPPED_INVALID_TIMEZONE",
+        enrollmentId: "enr-1",
+      });
+      expect(result.results[0].errorMessage).toMatch(/Invalid timezone/);
+      expect(result.skipped).toBe(1);
+    });
+
+    it("skips unpublished course in dueNow mode", async () => {
+      const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+        enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment()]) },
+      });
+      const courses = makeCoursesRepo(makeCourse({ is_published: false, send_time_local: "07:00" }));
+
+      const uc = new RunDailyLessonsCronUseCase(
+        enrollments, lessons, deliveries, users, whatsapp, makeClock(), makeIds(), courses,
+      );
+
+      const result = await uc.execute({ dueNow: true, onlyEnrollmentId: "enr-1" });
+
+      expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+      expect(result.results[0]).toMatchObject({ outcome: "SKIPPED_NOT_DUE" });
+      expect(result.skipped).toBe(1);
+    });
+
+    it("skips when course is missing in dueNow mode", async () => {
+      const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+        enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment()]) },
+      });
+      const courses = makeCoursesRepo(null);
+
+      const uc = new RunDailyLessonsCronUseCase(
+        enrollments, lessons, deliveries, users, whatsapp, makeClock(), makeIds(), courses,
+      );
+
+      const result = await uc.execute({ dueNow: true, onlyEnrollmentId: "enr-1" });
+
+      expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+      expect(result.results[0]).toMatchObject({ outcome: "SKIPPED_MISSING_COURSE" });
+    });
+
+    it("supports onlyEnrollmentId: processes only the targeted enrollment among many", async () => {
+      const enrTarget = makeEnrollment({ id: "enr-target", user_id: "user-1", course_id: "course-1", current_order_index: 1 });
+      const enrOther = makeEnrollment({ id: "enr-other", user_id: "user-2", course_id: "course-1", current_order_index: 1 });
+      const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+        enrollments: { listActive: vi.fn().mockResolvedValue([enrTarget, enrOther]) },
+        lessons: { findByCourseAndOrder: vi.fn().mockResolvedValue(makeLesson({ order_index: 1 })) },
+        deliveries: {
+          claimForSend: vi.fn().mockResolvedValue({
+            delivery: makePendingDelivery({ id: "del-target" }),
+            claimed: true,
+          }),
+          update: vi.fn().mockImplementation(async (id, patch) => makeDelivery({ id, ...(patch as Partial<LessonDelivery>) })),
+        },
+      });
+      const courses = makeCoursesRepo(makeCourse({ send_time_local: "07:00", is_published: true }));
+
+      const uc = new RunDailyLessonsCronUseCase(
+        enrollments, lessons, deliveries, users, whatsapp, makeClock(), makeIds(["del-target"]), courses,
+      );
+
+      const result = await uc.execute({ dueNow: true, onlyEnrollmentId: "enr-target" });
+
+      expect(result.processed).toBe(1);
+      expect(result.sent).toBe(1);
+      expect(result.results).toHaveLength(1);
+      expect(result.results[0]).toMatchObject({ enrollmentId: "enr-target", outcome: "SENT" });
+      expect(whatsapp.sendLessonMessage).toHaveBeenCalledTimes(1);
+      expect(deliveries.claimForSend).toHaveBeenCalledTimes(1);
+      expect(deliveries.claimForSend).toHaveBeenCalledWith(
+        expect.objectContaining({ enrollment_id: "enr-target" }),
+      );
+    });
+
+    it("throws when neither dueNow nor scheduledForDate is provided (manual mode guard)", async () => {
+      const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos();
+      const uc = new RunDailyLessonsCronUseCase(
+        enrollments, lessons, deliveries, users, whatsapp, makeClock(), makeIds(),
+      );
+
+      await expect(uc.execute({} as never)).rejects.toThrow(
+        "scheduledForDate is required when dueNow is false",
+      );
+    });
+
+    it("reports missing user in dueNow mode when onlyEnrollmentId is targeted", async () => {
+      const { enrollments, lessons, deliveries, users, whatsapp } = makeRepos({
+        enrollments: { listActive: vi.fn().mockResolvedValue([makeEnrollment()]) },
+        users: { findById: vi.fn().mockResolvedValue(null) },
+      });
+      const courses = makeCoursesRepo(makeCourse({ is_published: true }));
+
+      const uc = new RunDailyLessonsCronUseCase(
+        enrollments, lessons, deliveries, users, whatsapp, makeClock(), makeIds(), courses,
+      );
+
+      const result = await uc.execute({ dueNow: true, onlyEnrollmentId: "enr-1" });
+
+      expect(result.results[0]).toMatchObject({ outcome: "SKIPPED_MISSING_USER" });
+      expect(whatsapp.sendLessonMessage).not.toHaveBeenCalled();
+    });
   });
 });
