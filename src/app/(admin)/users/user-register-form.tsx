@@ -2,10 +2,21 @@
 
 import { useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { PhoneInput, defaultCountries, parseCountry, type CountryIso2 } from "react-international-phone";
+import dynamic from "next/dynamic";
+import {
+  defaultCountries,
+  parseCountry,
+  type CountryIso2,
+} from "react-international-phone";
 import "react-international-phone/style.css";
 import { registerUserAction, type UserFormState } from "./actions";
 import { playUiSound } from "../sound-ui";
+
+const PhoneInput = dynamic(
+  () =>
+    import("react-international-phone").then((module) => module.PhoneInput),
+  { ssr: false },
+);
 
 const initialState: UserFormState = {
   status: "idle",

@@ -34,16 +34,19 @@ export async function markDeliveryReadAction(
     revalidatePath("/deliveries");
 
     const statusNote = result.transitionedToCompleted
-      ? " La inscripción se marcó como COMPLETADA (última lección)."
+      ? " La inscripción pasó a COMPLETADA (era la última lección). El curso quedó cerrado para este usuario."
       : result.outcome === "ALREADY_READ"
-        ? " La entrega ya estaba marcada como leída."
+        ? " Esta entrega ya estaba marcada como leída. No hubo cambios de estado."
         : result.completed
-          ? " La inscripción ya está COMPLETADA."
-          : "";
+          ? " La inscripción ya estaba COMPLETADA."
+          : " El bloqueo de lectura quedó liberado: la próxima ejecución del cron podrá avanzar a la siguiente lección.";
 
     return {
       status: "success",
-      message: `Entrega marcada como leída.${statusNote}`,
+      message:
+        result.outcome === "ALREADY_READ"
+          ? `Lectura ya registrada.${statusNote}`
+          : `Entrega marcada como leída.${statusNote}`,
     };
   } catch (error) {
     return {
