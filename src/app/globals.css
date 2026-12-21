@@ -1103,6 +1103,54 @@ a {
   }
 }
 
+/* Danger button */
+.btn-danger {
+  background: transparent;
+  color: #a33a2b;
+  border-color: #e8cfc9;
+}
+.btn-danger:hover:not(:disabled) {
+  background: #fdf4f2;
+  border-color: #d9a9a0;
+  color: #8f2f22;
+}
+@media (prefers-color-scheme: dark) {
+  .btn-danger { color: #f0b7a3; border-color: #5a3a33; }
+  .btn-danger:hover:not(:disabled) { background: #3a2824; border-color: #7a4a40; color: #ffd2c7; }
+}
+
+/* Lesson actions / edit */
+.lesson-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.inline-form {
+  display: inline-flex;
+  margin: 0;
+}
+.lesson-edit-panel {
+  margin-top: 14px;
+}
+.lesson-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.lesson-title-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.lesson-main .notice {
+  margin-top: 12px;
+}
+
 /* Lesson attachment (WhatsApp-like) */
 .attach-row{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
 .attach-menu-wrap{position:relative}

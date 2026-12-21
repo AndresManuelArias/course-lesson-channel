@@ -3,7 +3,9 @@ import type { Lesson, LessonContentType } from "@/domain/entities";
 import type {
   CreateLessonRecord,
   LessonRepositoryPort,
+  UpdateLessonRecord,
 } from "@/application/ports/out";
+import { isRecordNotFoundError } from "./prisma-errors";
 
 function toDomain(record: {
   id: string;
@@ -87,5 +89,41 @@ export class PrismaLessonRepository implements LessonRepositoryPort {
       },
     });
     return toDomain(row);
+  }
+
+  async update(id: string, patch: UpdateLessonRecord): Promise<Lesson | null> {
+    try {
+      const row = await this.prisma.lesson.update({
+        where: { id },
+        data: {
+          ...(patch.order_index !== undefined
+            ? { order_index: patch.order_index }
+            : {}),
+          ...(patch.title !== undefined ? { title: patch.title } : {}),
+          ...(patch.content_type !== undefined
+            ? { content_type: patch.content_type }
+            : {}),
+          ...(patch.media_url !== undefined ? { media_url: patch.media_url } : {}),
+          ...(patch.external_url !== undefined
+            ? { external_url: patch.external_url }
+            : {}),
+          ...(patch.caption !== undefined ? { caption: patch.caption } : {}),
+        },
+      });
+      return toDomain(row);
+    } catch (error) {
+      if (isRecordNotFoundError(error)) return null;
+      throw error;
+    }
+  }
+
+  async delete(id: string): Promise<boolean> {
+    try {
+      await this.prisma.lesson.delete({ where: { id } });
+      return true;
+    } catch (error) {
+      if (isRecordNotFoundError(error)) return false;
+      throw error;
+    }
   }
 }

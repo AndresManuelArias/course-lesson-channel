@@ -12,6 +12,11 @@ export type LessonFormState = {
   lessonId?: string;
 };
 
+export type LessonDeleteState = {
+  status: "idle" | "success" | "error";
+  message: string;
+};
+
 const CONTENT_TYPES = ["audio", "video", "image", "document", "link"] as const;
 type ContentType = (typeof CONTENT_TYPES)[number];
 
@@ -150,6 +155,147 @@ export async function createLessonAction(
         error,
         "No se pudo crear la lección. Revisa los datos e intenta de nuevo.",
       ),
+    };
+  }
+}
+
+export async function updateLessonAction(
+  _prevState: LessonFormState,
+  formData: FormData,
+): Promise<LessonFormState> {
+  void _prevState;
+
+  const lessonId = readString(formData, "lessonId");
+  const courseId = readString(formData, "courseId");
+  const title = readString(formData, "title");
+  const contentTypeRaw = readString(formData, "content_type");
+  const orderIndexRaw = readString(formData, "order_index");
+  const mediaUrlInput = readString(formData, "media_url").trim();
+  const externalUrlInput = readString(formData, "external_url").trim();
+  const caption = readString(formData, "caption");
+  const keepResource = readString(formData, "keep_resource") === "1";
+  const fileValue = formData.get("resource_file");
+  const file =
+    fileValue instanceof File && fileValue.size > 0 ? fileValue : null;
+
+  if (!lessonId || !courseId) {
+    return { status: "error", message: "Falta el identificador de la lección." };
+  }
+
+  const contentType = parseContentType(contentTypeRaw);
+  if (!contentType) {
+    return {
+      status: "error",
+      message: "Selecciona un tipo de contenido válido.",
+    };
+  }
+
+  const orderIndex = parseOrderIndex(orderIndexRaw);
+  if (!Number.isInteger(orderIndex) || orderIndex < 1) {
+    return {
+      status: "error",
+      message: "El orden debe ser un número entero mayor o igual a 1.",
+    };
+  }
+
+  if (file && contentType !== "link") {
+    const isAudio = file.type.startsWith("audio/");
+    const isVideo = file.type.startsWith("video/");
+    const isImage = file.type.startsWith("image/");
+    if (contentType === "audio" && !isAudio) {
+      return { status: "error", message: "El archivo seleccionado no es un audio válido." };
+    }
+    if (contentType === "video" && !isVideo) {
+      return { status: "error", message: "El archivo seleccionado no es un video válido." };
+    }
+    if (contentType === "image" && !isImage) {
+      return { status: "error", message: "El archivo seleccionado no es una imagen válida." };
+    }
+  }
+
+  if (!keepResource) {
+    if (!file && contentType !== "link" && !mediaUrlInput && !externalUrlInput) {
+      return { status: "error", message: "Selecciona un archivo o proporciona una URL para la lección." };
+    }
+    if (contentType === "link" && !externalUrlInput && !mediaUrlInput) {
+      return { status: "error", message: "Agrega la URL del enlace." };
+    }
+  }
+
+  try {
+    let mediaUrl: string | null | undefined = undefined;
+    let externalUrl: string | null | undefined = undefined;
+
+    if (!keepResource) {
+      let uploadedUrl: string | null = null;
+      if (file) {
+        uploadedUrl = await saveUploadedFile(file);
+      }
+      mediaUrl =
+        contentType === "link"
+          ? (mediaUrlInput || uploadedUrl || null)
+          : (uploadedUrl || mediaUrlInput || null);
+      externalUrl = externalUrlInput || (contentType === "link" ? uploadedUrl : null);
+    }
+
+    const lesson = await getContainer().useCases.updateLesson.execute({
+      lessonId,
+      order_index: orderIndex,
+      title,
+      content_type: contentType,
+      ...(keepResource
+        ? {}
+        : { media_url: mediaUrl ?? null, external_url: externalUrl ?? null }),
+      caption: caption.trim() ? caption : null,
+    });
+
+    revalidatePath(`/courses/${courseId}/lessons`);
+    revalidatePath("/courses");
+
+    return {
+      status: "success",
+      message: `Lección ${lesson.order_index} "${lesson.title}" actualizada.`,
+      lessonId: lesson.id,
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      message: friendlyError(
+        error,
+        "No se pudo actualizar la lección. Revisa los datos e intenta de nuevo.",
+      ),
+    };
+  }
+}
+
+export async function deleteLessonAction(
+  _prevState: LessonDeleteState,
+  formData: FormData,
+): Promise<LessonDeleteState> {
+  void _prevState;
+
+  const lessonId = readString(formData, "lessonId");
+  const courseId = readString(formData, "courseId");
+  const lessonTitle = readString(formData, "lessonTitle");
+
+  if (!lessonId || !courseId) {
+    return { status: "error", message: "Falta el identificador de la lección." };
+  }
+
+  try {
+    await getContainer().useCases.deleteLesson.execute({ lessonId });
+
+    revalidatePath(`/courses/${courseId}/lessons`);
+    revalidatePath("/courses");
+
+    return {
+      status: "success",
+      message: lessonTitle ? `Lección "${lessonTitle}" eliminada.` : "Lección eliminada.",
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      message: friendlyError(error, "No se pudo eliminar la lección."),
     };
   }
 }

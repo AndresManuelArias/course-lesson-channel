@@ -108,6 +108,8 @@ function makeRepos(overrides?: {
     countByCourseId: vi.fn(),
     findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(null),
     create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
     ...overrides?.lessons,
   };
 

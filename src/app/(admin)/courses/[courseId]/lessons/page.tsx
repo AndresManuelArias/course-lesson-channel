@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getContainer } from "@/infrastructure/container";
 import { LessonCreateForm } from "./lesson-create-form";
+import { LessonItem, type LessonItemData } from "./lesson-item";
 
 type PageProps = {
   params: Promise<{ courseId: string }>;
@@ -12,46 +13,6 @@ export const metadata = {
   title: "Lecciones | Holy Course Bible",
   description: "Gestiona la secuencia de lecciones diarias del curso.",
 };
-
-const CONTENT_TYPE_LABELS: Record<string, string> = {
-  audio: "Audio",
-  video: "Video",
-  image: "Imagen",
-  document: "Documento",
-  link: "Enlace",
-};
-
-const CONTENT_TYPE_ICONS: Record<string, string> = {
-  audio: "♫",
-  video: "▶",
-  image: "🖼",
-  document: "📄",
-  link: "↗",
-};
-
-function formatDate(value: Date): string {
-  return new Intl.DateTimeFormat("es-CO", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(value);
-}
-
-function resourceForLesson(lesson: {
-  content_type: string;
-  media_url: string | null;
-  external_url: string | null;
-}): { label: string; url: string } | null {
-  const primary =
-    lesson.content_type === "link" ? lesson.external_url : lesson.media_url;
-  const secondary =
-    lesson.content_type === "link" ? lesson.media_url : lesson.external_url;
-  const url = primary || secondary;
-  if (!url) return null;
-  return {
-    label: lesson.content_type === "link" ? "Abrir enlace" : "Ver recurso",
-    url,
-  };
-}
 
 async function LessonsPanel({ courseId }: { courseId: string }) {
   const container = getContainer();
@@ -69,6 +30,18 @@ async function LessonsPanel({ courseId }: { courseId: string }) {
     lessons.length > 0
       ? Math.max(...lessons.map((l) => l.order_index)) + 1
       : 1;
+
+  const items: LessonItemData[] = lessons.map((lesson) => ({
+    id: lesson.id,
+    course_id: lesson.course_id,
+    order_index: lesson.order_index,
+    title: lesson.title,
+    content_type: lesson.content_type,
+    media_url: lesson.media_url,
+    external_url: lesson.external_url,
+    caption: lesson.caption,
+    created_at: lesson.created_at.toISOString(),
+  }));
 
   return (
     <>
@@ -121,7 +94,7 @@ async function LessonsPanel({ courseId }: { courseId: string }) {
           </div>
         </div>
 
-        {lessons.length === 0 ? (
+        {items.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon" aria-hidden="true">
               ☰
@@ -134,72 +107,9 @@ async function LessonsPanel({ courseId }: { courseId: string }) {
           </div>
         ) : (
           <ol className="lesson-list">
-            {lessons.map((lesson) => {
-              const resource = resourceForLesson(lesson);
-              const typeLabel =
-                CONTENT_TYPE_LABELS[lesson.content_type] ?? lesson.content_type;
-              const typeIcon = CONTENT_TYPE_ICONS[lesson.content_type] ?? "•";
-              return (
-                <li key={lesson.id} className="lesson-card">
-                  <div className="lesson-order" aria-label={`Orden ${lesson.order_index}`}>
-                    <span className="lesson-order-number">{lesson.order_index}</span>
-                    <span className="lesson-order-label">orden</span>
-                  </div>
-
-                  <div className="lesson-main">
-                    <div className="lesson-title-row">
-                      <h3 className="lesson-title">{lesson.title}</h3>
-                      <span className={`badge lesson-type-badge lesson-type-${lesson.content_type}`}>
-                        <span aria-hidden="true">{typeIcon}</span>
-                        {typeLabel}
-                      </span>
-                    </div>
-
-                    {lesson.caption ? (
-                      <p className="lesson-caption">{lesson.caption}</p>
-                    ) : (
-                      <p className="lesson-caption empty">Sin texto acompañante.</p>
-                    )}
-
-                    <div className="lesson-meta">
-                      {resource ? (
-                        <a
-                          className="meta-item lesson-resource-link"
-                          href={resource.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path
-                              d="M10 7H7a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h7a3 3 0 0 0 3-3v-3"
-                              stroke="currentColor"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                            />
-                            <path
-                              d="M14 4h6m0 0v6m0-6-9 9"
-                              stroke="currentColor"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                            />
-                          </svg>
-                          <span>{resource.label}</span>
-                        </a>
-                      ) : (
-                        <span className="meta-item">
-                          <span className="lesson-muted">Sin URL de recurso.</span>
-                        </span>
-                      )}
-                      <span className="meta-item">
-                        <span className="lesson-muted">
-                          Creada: {formatDate(lesson.created_at)}
-                        </span>
-                      </span>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
+            {items.map((lesson) => (
+              <LessonItem key={lesson.id} lesson={lesson} courseId={course.id} />
+            ))}
           </ol>
         )}
       </section>

@@ -21,6 +21,8 @@ import type {
 import { CreateCourseUseCase } from "./create-course";
 import { UpdateCourseUseCase } from "./update-course";
 import { CreateLessonUseCase } from "./create-lesson";
+import { UpdateLessonUseCase } from "./update-lesson";
+import { DeleteLessonUseCase } from "./delete-lesson";
 import { ListLessonsByCourseUseCase } from "./list-lessons-by-course";
 import { RegisterUserUseCase } from "./register-user";
 import { EnrollUserInCourseUseCase } from "./enroll-user-in-course";
@@ -151,6 +153,8 @@ describe("application use cases (F1.6)", () => {
       countByCourseId: vi.fn(),
       findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(null),
       create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
     };
 
     const uc = new CreateLessonUseCase(lessons, courses, makeIds(), makeClock());
@@ -200,6 +204,8 @@ describe("application use cases (F1.6)", () => {
       countByCourseId: vi.fn(),
       findMaxOrderIndexByCourseId: vi.fn().mockResolvedValue(null),
       create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
     };
 
     const uc = new ListLessonsByCourseUseCase(lessons, courses);
@@ -365,6 +371,87 @@ describe("application use cases (F1.6)", () => {
     );
     await expect(uc.execute({})).rejects.toThrow(
       "Either enrollmentId or userId is required",
+    );
+  });
+
+  it("UpdateLesson updates lesson fields and trims title", async () => {
+    const existing = makeLesson({ id: "lesson-1", course_id: "course-1", order_index: 1, title: "Old" });
+    const updated = makeLesson({ ...existing, title: "New", order_index: 2, caption: "Cap" });
+    const lessons: LessonRepositoryPort = {
+      findById: vi.fn().mockResolvedValue(existing),
+      listByCourseId: vi.fn(),
+      findByCourseAndOrder: vi.fn().mockResolvedValue(null),
+      countByCourseId: vi.fn(),
+      findMaxOrderIndexByCourseId: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn().mockResolvedValue(updated),
+      delete: vi.fn(),
+    };
+
+    const uc = new UpdateLessonUseCase(lessons);
+    const result = await uc.execute({
+      lessonId: "lesson-1",
+      title: "  New  ",
+      order_index: 2,
+      caption: "  Cap  ",
+    });
+
+    expect(lessons.update).toHaveBeenCalledWith("lesson-1", {
+      title: "New",
+      order_index: 2,
+      caption: "Cap",
+    });
+    expect(result).toEqual(updated);
+  });
+
+  it("UpdateLesson rejects missing lesson or duplicate order_index", async () => {
+    const lessons: LessonRepositoryPort = {
+      findById: vi.fn().mockResolvedValue(null),
+      listByCourseId: vi.fn(),
+      findByCourseAndOrder: vi.fn(),
+      countByCourseId: vi.fn(),
+      findMaxOrderIndexByCourseId: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    };
+
+    const uc = new UpdateLessonUseCase(lessons);
+    await expect(uc.execute({ lessonId: "missing", title: "X" })).rejects.toThrow(
+      "Lesson not found: missing",
+    );
+
+    const existing = makeLesson({ id: "lesson-1", course_id: "course-1", order_index: 1 });
+    (lessons.findById as ReturnType<typeof vi.fn>).mockResolvedValue(existing);
+    (lessons.findByCourseAndOrder as ReturnType<typeof vi.fn>).mockResolvedValue(
+      makeLesson({ id: "lesson-2", course_id: "course-1", order_index: 2 }),
+    );
+
+    await expect(
+      uc.execute({ lessonId: "lesson-1", order_index: 2 }),
+    ).rejects.toThrow("Lesson order_index 2 already exists for course course-1");
+    expect(lessons.update).not.toHaveBeenCalled();
+  });
+
+  it("DeleteLesson deletes lesson and throws when not found", async () => {
+    const lessons: LessonRepositoryPort = {
+      findById: vi.fn(),
+      listByCourseId: vi.fn(),
+      findByCourseAndOrder: vi.fn(),
+      countByCourseId: vi.fn(),
+      findMaxOrderIndexByCourseId: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn().mockResolvedValue(true),
+    };
+
+    const uc = new DeleteLessonUseCase(lessons);
+    await expect(uc.execute({ lessonId: "lesson-1" })).resolves.toBeUndefined();
+    expect(lessons.delete).toHaveBeenCalledWith("lesson-1");
+
+    (lessons.delete as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    await expect(uc.execute({ lessonId: "missing" })).rejects.toThrow(
+      "Lesson not found: missing",
     );
   });
 });

@@ -12,6 +12,15 @@ export interface CreateLessonRecord {
   created_at: Date;
 }
 
+export interface UpdateLessonRecord {
+  order_index?: number;
+  title?: string;
+  content_type?: LessonContentType;
+  media_url?: string | null;
+  external_url?: string | null;
+  caption?: string | null;
+}
+
 /**
  * Out port: persistence for Lesson.
  */
@@ -29,4 +38,6 @@ export interface LessonRepositoryPort {
    */
   findMaxOrderIndexByCourseId(courseId: string): Promise<number | null>;
   create(record: CreateLessonRecord): Promise<Lesson>;
+  update(id: string, patch: UpdateLessonRecord): Promise<Lesson | null>;
+  delete(id: string): Promise<boolean>;
 }
