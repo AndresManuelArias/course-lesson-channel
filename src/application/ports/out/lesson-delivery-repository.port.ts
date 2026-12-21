@@ -68,6 +68,13 @@ export interface LessonDeliveryRepositoryPort {
     enrollmentId: string,
     lessonId: string,
   ): Promise<LessonDelivery | null>;
+  /**
+   * Lookup by WhatsApp provider message id (Meta webhook status events).
+   * Returns null when no delivery matches.
+   */
+  findByProviderMessageId(
+    providerMessageId: string,
+  ): Promise<LessonDelivery | null>;
   listByEnrollmentId(enrollmentId: string): Promise<LessonDelivery[]>;
   listByUserId(userId: string): Promise<LessonDelivery[]>;
   create(record: CreateLessonDeliveryRecord): Promise<LessonDelivery>;

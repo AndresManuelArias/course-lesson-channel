@@ -328,6 +328,7 @@ describe("application use cases (F1.6)", () => {
       findById: vi.fn(),
       findByEnrollmentLessonAndScheduledDate: vi.fn(),
       findByEnrollmentAndLesson: vi.fn(),
+      findByProviderMessageId: vi.fn().mockResolvedValue(null),
       listByEnrollmentId: vi.fn().mockResolvedValue([makeDelivery()]),
       listByUserId: vi.fn(),
       create: vi.fn(),

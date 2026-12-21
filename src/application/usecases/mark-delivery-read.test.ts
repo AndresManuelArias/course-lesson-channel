@@ -62,6 +62,7 @@ function makeRepos(overrides?: {
     findById: vi.fn().mockResolvedValue(makeDelivery()),
     findByEnrollmentLessonAndScheduledDate: vi.fn(),
     findByEnrollmentAndLesson: vi.fn(),
+    findByProviderMessageId: vi.fn().mockResolvedValue(null),
     listByEnrollmentId: vi.fn(),
     listByUserId: vi.fn(),
     create: vi.fn(),

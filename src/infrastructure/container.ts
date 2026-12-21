@@ -37,6 +37,7 @@ import type {
   UserRepositoryPort,
   WhatsAppPort,
 } from "@/application/ports/out";
+import type { LessonDelivery } from "@/domain/entities";
 
 import { CreateCourseUseCase } from "@/application/usecases/create-course";
 import { CreateLessonUseCase } from "@/application/usecases/create-lesson";
@@ -62,9 +63,15 @@ export interface AppUseCases {
   markDeliveryRead: MarkDeliveryReadUseCase;
 }
 
+/** Narrow lookup used by webhook handlers to resolve provider message ids. */
+export interface DeliveryLookup {
+  findByProviderMessageId(providerMessageId: string): Promise<LessonDelivery | null>;
+}
+
 export interface AppContainer {
   config: AppConfig;
   useCases: AppUseCases;
+  deliveryLookup: DeliveryLookup;
 }
 
 export interface ContainerDeps {
@@ -158,7 +165,7 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
     ),
   };
 
-  return { config, useCases };
+  return { config, useCases, deliveryLookup: deliveries };
 }
 
 let cachedContainer: AppContainer | undefined;

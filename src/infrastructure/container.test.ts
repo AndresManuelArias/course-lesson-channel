@@ -123,6 +123,7 @@ describe("createContainer", () => {
       findById: noop,
       findByEnrollmentAndLesson: noop,
       findByEnrollmentLessonAndScheduledDate: noop,
+      findByProviderMessageId: noop,
       listByEnrollmentId: noop,
       listByUserId: noop,
       create: noop,

@@ -571,4 +571,30 @@ describe("Prisma repositories (integration)", () => {
     const stored = await deliveries.findById("d1");
     expect(stored?.viewed_at?.toISOString()).toBe("2026-01-10T10:00:00.000Z");
   });
+
+  it("findByProviderMessageId: returns matching delivery (for Meta webhook lookup)", async () => {
+    const { user, lesson1, enrollment } = await seedDeliveryGraph();
+    await deliveries.create({
+      id: "d-wamid",
+      user_id: user.id,
+      enrollment_id: enrollment.id,
+      lesson_id: lesson1.id,
+      scheduled_for_date: "2026-01-10",
+      status: "SENT",
+      sent_at: t("2026-01-10T09:00:00Z"),
+      viewed_at: null,
+      provider_message_id: "wamid.HBgM123",
+      error_message: null,
+      created_at: t("2026-01-10T09:00:00Z"),
+    });
+
+    const found = await deliveries.findByProviderMessageId("wamid.HBgM123");
+    expect(found?.id).toBe("d-wamid");
+
+    const missing = await deliveries.findByProviderMessageId("wamid.nope");
+    expect(missing).toBeNull();
+
+    const blank = await deliveries.findByProviderMessageId("   ");
+    expect(blank).toBeNull();
+  });
 });

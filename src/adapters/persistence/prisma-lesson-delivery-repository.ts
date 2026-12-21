@@ -90,6 +90,18 @@ export class PrismaLessonDeliveryRepository
     return row ? toDomain(row) : null;
   }
 
+  async findByProviderMessageId(
+    providerMessageId: string,
+  ): Promise<LessonDelivery | null> {
+    const normalized = providerMessageId.trim();
+    if (normalized === "") return null;
+    const row = await this.prisma.lessonDelivery.findFirst({
+      where: { provider_message_id: normalized },
+      orderBy: { created_at: "desc" },
+    });
+    return row ? toDomain(row) : null;
+  }
+
   async listByEnrollmentId(enrollmentId: string): Promise<LessonDelivery[]> {
     const rows = await this.prisma.lessonDelivery.findMany({
       where: { enrollment_id: enrollmentId },
