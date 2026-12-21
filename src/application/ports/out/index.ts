@@ -6,3 +6,4 @@ export * from "./user-repository.port";
 export * from "./enrollment-repository.port";
 export * from "./lesson-delivery-repository.port";
 export * from "./whatsapp.port";
+export * from "./whatsapp-channel.port";

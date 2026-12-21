@@ -7,6 +7,7 @@ const links = [
   { href: "/courses", label: "Cursos" },
   { href: "/users", label: "Usuarios" },
   { href: "/deliveries", label: "Entregas" },
+  { href: "/whatsapp", label: "WhatsApp" },
 ];
 
 export function AdminNav() {

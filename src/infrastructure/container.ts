@@ -36,6 +36,7 @@ import type {
   LessonDeliveryRepositoryPort,
   LessonRepositoryPort,
   UserRepositoryPort,
+  WhatsAppChannelControlPort,
   WhatsAppPort,
 } from "@/application/ports/out";
 import type { LessonDelivery } from "@/domain/entities";
@@ -81,6 +82,11 @@ export interface AppContainer {
   config: AppConfig;
   useCases: AppUseCases;
   deliveryLookup: DeliveryLookup;
+  /**
+   * Present only when the selected WhatsApp provider exposes an interactive
+   * channel control surface (currently Baileys linked-device).
+   */
+  whatsappChannel: WhatsAppChannelControlPort | null;
 }
 
 export interface ContainerDeps {
@@ -149,6 +155,8 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
     clock,
   );
   const whatsapp = deps.whatsapp ?? createWhatsAppPort(config);
+  const whatsappChannel: WhatsAppChannelControlPort | null =
+    whatsapp instanceof BaileysAdapter ? whatsapp : null;
 
   whatsapp.setReadReceiptHandler?.(async (providerMessageId) => {
     const delivery =
@@ -194,7 +202,7 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
     markDeliveryRead,
   };
 
-  return { config, useCases, deliveryLookup: deliveries };
+  return { config, useCases, deliveryLookup: deliveries, whatsappChannel };
 }
 
 let cachedContainer: AppContainer | undefined;

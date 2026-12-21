@@ -9,9 +9,14 @@ import makeWASocket, {
 import pino from "pino";
 import qrcode from "qrcode-terminal";
 import type {
+  WhatsAppChannelControlPort,
+  WhatsAppChannelSnapshot,
+  WhatsAppChannelStatus,
+  WhatsAppChannelUser,
   WhatsAppLessonMessage,
   WhatsAppPort,
   WhatsAppSendResult,
+  WhatsAppTestMessageResult,
 } from "@/application/ports/out";
 import { buildLessonText } from "./meta-cloud-adapter";
 
@@ -23,7 +28,7 @@ export type BaileysAdapterConfig = {
   authDir: string;
 };
 
-export class BaileysAdapter implements WhatsAppPort {
+export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort {
   private readonly authDir: string;
   private socket?: WASocket;
   private connectPromise?: Promise<void>;
@@ -36,6 +41,10 @@ export class BaileysAdapter implements WhatsAppPort {
   private loggedOut = false;
   private readReceiptHandler?: (providerMessageId: string) => Promise<void>;
 
+  private status: WhatsAppChannelStatus = "disconnected";
+  private latestQr: string | null = null;
+  private channelUser: WhatsAppChannelUser | null = null;
+
   constructor(config: BaileysAdapterConfig) {
     this.authDir = resolve(config.authDir);
   }
@@ -46,24 +55,96 @@ export class BaileysAdapter implements WhatsAppPort {
     this.readReceiptHandler = handler;
   }
 
-  async connect(): Promise<void> {
+  getChannelSnapshot(): WhatsAppChannelSnapshot {
+    return {
+      provider: "baileys",
+      status: this.status,
+      qr: this.latestQr,
+      user: this.channelUser,
+    };
+  }
+
+  async connectChannel(): Promise<void> {
+    this.startConnect();
+  }
+
+  async disconnectChannel(): Promise<void> {
+    await this.disconnect();
+  }
+
+  async sendTestMessage(
+    toPhone: string,
+    text: string,
+  ): Promise<WhatsAppTestMessageResult> {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      throw new Error("Test message text is required.");
+    }
+
+    await this.connect();
+    const socket = this.socket;
+    if (!socket || socket.status !== "open") {
+      throw new Error("Baileys connection closed before sending the message.");
+    }
+
+    const jid = `${normalizeBaileysRecipient(toPhone)}@s.whatsapp.net`;
+    const sentMessage = await socket.sendMessage(jid, { text: trimmed });
+    const providerMessageId = sentMessage?.key.id;
+    if (!providerMessageId) {
+      throw new Error("Baileys did not return a message ID for the send.");
+    }
+
+    return { providerMessageId, providerStatus: "sent" };
+  }
+
+  getStatus(): WhatsAppChannelStatus {
+    return this.status;
+  }
+
+  getQr(): string | null {
+    return this.latestQr;
+  }
+
+  /**
+   * Starts the WhatsApp connection in the background (idempotent).
+   * Returns immediately; use getChannelSnapshot()/getStatus() to observe progress.
+   * Throws synchronously only for invalid state (e.g. logged-out session).
+   */
+  startConnect(): void {
     if (this.loggedOut) {
       throw new Error(
         "Baileys session is logged out. Remove its auth directory and run `npm run whatsapp:login` again.",
       );
     }
-    if (this.socket?.status === "open") return;
-    if (this.connectPromise) return this.connectPromise;
+    if (this.socket?.status === "open") {
+      this.status = "connected";
+      return;
+    }
+    if (this.connectPromise) return;
 
+    this.status = "connecting";
     const connection = this.openConnection();
     this.connectPromise = connection;
-    try {
-      await connection;
-    } finally {
+    // Side-effect logging only; keep the original promise rejecting for awaiters.
+    void connection.catch((error) => {
+      if (this.status === "connecting") {
+        this.status = "disconnected";
+      }
+      console.error("[Baileys] Connection attempt failed", {
+        error: toError(error).message,
+      });
+    });
+    void connection.finally(() => {
       if (this.connectPromise === connection) {
         this.connectPromise = undefined;
       }
-    }
+    });
+  }
+
+  async connect(): Promise<void> {
+    this.startConnect();
+    if (this.socket?.status === "open") return;
+    if (this.connectPromise) await this.connectPromise;
   }
 
   async disconnect(): Promise<void> {
@@ -73,6 +154,9 @@ export class BaileysAdapter implements WhatsAppPort {
     this.connectPromise = undefined;
     if (socket) await socket.end(undefined);
     await this.credentialWrites;
+    if (!this.loggedOut) {
+      this.status = "disconnected";
+    }
     if (this.credentialWriteError) throw this.credentialWriteError;
   }
 
@@ -99,10 +183,7 @@ export class BaileysAdapter implements WhatsAppPort {
       }
     }
 
-    const sentMessage = await socket.sendMessage(
-      jid,
-      payload,
-    );
+    const sentMessage = await socket.sendMessage(jid, payload);
     const providerMessageId = sentMessage?.key.id;
     if (!providerMessageId) {
       throw new Error("Baileys did not return a message ID for the send.");
@@ -159,26 +240,46 @@ export class BaileysAdapter implements WhatsAppPort {
 
     socket.ev.on("connection.update", ({ connection, qr, lastDisconnect }) => {
       if (qr) {
+        this.latestQr = qr;
+        this.status = "qr";
         console.info(
           "[Baileys] Scan this QR code from WhatsApp > Linked devices:",
         );
         qrcode.generate(qr, { small: true });
       }
 
+      if (connection === "connecting") {
+        if (this.status !== "qr") {
+          this.status = "connecting";
+        }
+      }
+
       if (connection === "open") {
+        this.status = "connected";
+        this.latestQr = null;
+        this.channelUser = extractChannelUser(socket);
         console.info("[Baileys] WhatsApp linked-device connection is ready.");
         this.resolveConnectionWaiter();
-      } else if (
-        connection === "close" &&
-        getDisconnectStatusCode(lastDisconnect?.error) ===
-          DisconnectReason.loggedOut
-      ) {
-        this.loggedOut = true;
-        this.rejectConnectionWaiter(
-          new Error(
-            "Baileys session was logged out. Remove its auth directory and pair the device again.",
-          ),
-        );
+      } else if (connection === "close") {
+        const loggedOut =
+          getDisconnectStatusCode(lastDisconnect?.error) ===
+          DisconnectReason.loggedOut;
+        if (loggedOut) {
+          this.loggedOut = true;
+          this.status = "logged_out";
+          this.latestQr = null;
+          this.channelUser = null;
+          this.rejectConnectionWaiter(
+            new Error(
+              "Baileys session was logged out. Remove its auth directory and pair the device again.",
+            ),
+          );
+        } else {
+          this.channelUser = null;
+          if (this.status !== "connecting" && this.status !== "qr") {
+            this.status = "disconnected";
+          }
+        }
       }
     });
 
@@ -323,4 +424,13 @@ function getDisconnectStatusCode(error: unknown): number | undefined {
 
 function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
+}
+
+function extractChannelUser(socket: WASocket): WhatsAppChannelUser | null {
+  const user = socket.user;
+  if (!user) return null;
+  const id = user.id?.trim() || undefined;
+  const name = user.name?.trim() || undefined;
+  if (!id && !name) return null;
+  return { id, name };
 }

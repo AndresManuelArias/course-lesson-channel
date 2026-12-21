@@ -1689,3 +1689,220 @@ a {
     gap: 12px;
   }
 }
+
+/* WhatsApp channel panel */
+.wa-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.wa-panel-header {
+  align-items: flex-start;
+}
+.wa-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.wa-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--paper-warm) 72%, transparent);
+}
+.wa-status-item {
+  min-width: 0;
+}
+.wa-status-value {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 600;
+  word-break: break-word;
+}
+.wa-inline-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wa-inline-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #b9b1a3;
+  box-shadow: 0 0 0 4px rgba(185, 177, 163, 0.16);
+  flex-shrink: 0;
+}
+.wa-inline-status-success .wa-inline-dot {
+  background: #3f8f6b;
+  box-shadow: 0 0 0 4px rgba(63, 143, 107, 0.14);
+}
+.wa-inline-status-warn .wa-inline-dot {
+  background: #d4a84a;
+  box-shadow: 0 0 0 4px rgba(212, 168, 74, 0.14);
+  animation: waPulse 1.6s ease-in-out infinite;
+}
+.wa-inline-status-danger .wa-inline-dot {
+  background: #d06a5e;
+  box-shadow: 0 0 0 4px rgba(208, 106, 94, 0.12);
+}
+.wa-inline-status-muted .wa-inline-dot {
+  background: #b9b1a3;
+}
+.wa-status-badge-success {
+  color: #1f6a4a;
+  background: #e8f3ee;
+  border-color: #cfe5d9;
+}
+.wa-status-badge-warn {
+  color: #8a5a00;
+  background: #fbf3df;
+  border-color: #f0dea8;
+}
+.wa-status-badge-danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: #efcfca;
+}
+.wa-status-badge-muted {
+  color: var(--ink-muted);
+  background: #f3eee7;
+  border-color: #e3dbcf;
+}
+@media (prefers-color-scheme: dark) {
+  .wa-status-badge-success {
+    color: #9dd7bf;
+    background: #1a2d27;
+    border-color: #2a4a3e;
+  }
+  .wa-status-badge-warn {
+    color: #f0d48a;
+    background: #2d2818;
+    border-color: #4a4020;
+  }
+  .wa-status-badge-danger {
+    color: #f2a29a;
+    background: #2d1f1e;
+    border-color: #4a2f2d;
+  }
+  .wa-status-badge-muted {
+    color: var(--ink-muted);
+    background: #252c29;
+    border-color: #3a4440;
+  }
+}
+.wa-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.wa-poll-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.wa-poll-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--gold);
+  flex-shrink: 0;
+  animation: waPulse 1.6s ease-in-out infinite;
+}
+.wa-qr-block {
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: start;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.wa-qr-copy {
+  min-width: 0;
+}
+.wa-qr-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  font-family: Georgia, "Times New Roman", serif;
+}
+.wa-qr-text {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-muted);
+  max-width: 560px;
+}
+.wa-qr-hint {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink-faint);
+}
+.wa-qr-frame {
+  padding: 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e6e0d6;
+  box-shadow: 0 8px 24px rgba(32, 26, 20, 0.08);
+  justify-self: start;
+}
+.wa-qr-image {
+  display: block;
+  width: min(320px, 100%);
+  height: auto;
+  border-radius: 6px;
+}
+.wa-test-form {
+  align-items: start;
+}
+.wa-textarea {
+  min-height: 112px;
+  resize: vertical;
+  line-height: 1.6;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.wa-form-actions {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
+
+@keyframes waPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.45; }
+}
+
+@media (max-width: 900px) {
+  .wa-status-grid {
+    grid-template-columns: 1fr;
+  }
+  .wa-qr-block {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .wa-qr-frame {
+    width: 100%;
+    max-width: 320px;
+  }
+  .wa-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wa-actions .btn {
+    width: 100%;
+  }
+}
