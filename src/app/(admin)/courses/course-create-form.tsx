@@ -2,12 +2,13 @@
 
 import { useActionState, useRef } from "react";
 import { useFormStatus } from "react-dom";
-import {
-  createCourseAction,
-  initialCourseFormState,
-  type CourseFormState,
-} from "./actions";
+import { createCourseAction, type CourseFormState } from "./actions";
 import { playUiSound } from "../sound-ui";
+
+const initialCourseFormState: CourseFormState = {
+  status: "idle",
+  message: "",
+};
 
 function SubmitButton() {
   const { pending } = useFormStatus();

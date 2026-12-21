@@ -9,11 +9,6 @@ export type LessonFormState = {
   lessonId?: string;
 };
 
-export const initialLessonFormState: LessonFormState = {
-  status: "idle",
-  message: "",
-};
-
 const CONTENT_TYPES = ["audio", "video", "link"] as const;
 type ContentType = (typeof CONTENT_TYPES)[number];
 

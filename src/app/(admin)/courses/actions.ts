@@ -9,11 +9,6 @@ export type CourseFormState = {
   courseId?: string;
 };
 
-export const initialCourseFormState: CourseFormState = {
-  status: "idle",
-  message: "",
-};
-
 function readString(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value : "";

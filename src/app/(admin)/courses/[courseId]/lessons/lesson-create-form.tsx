@@ -2,12 +2,13 @@
 
 import { useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import {
-  createLessonAction,
-  initialLessonFormState,
-  type LessonFormState,
-} from "./actions";
+import { createLessonAction, type LessonFormState } from "./actions";
 import { playUiSound } from "../../../sound-ui";
+
+const initialLessonFormState: LessonFormState = {
+  status: "idle",
+  message: "",
+};
 
 type ContentType = "audio" | "video" | "link";
 

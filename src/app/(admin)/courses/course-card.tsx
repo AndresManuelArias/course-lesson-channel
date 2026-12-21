@@ -4,12 +4,16 @@ import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import {
-  initialCourseFormState,
   setCoursePublishedAction,
   updateCourseAction,
   type CourseFormState,
 } from "./actions";
 import { playUiSound } from "../sound-ui";
+
+const initialCourseFormState: CourseFormState = {
+  status: "idle",
+  message: "",
+};
 
 export type CourseCardData = {
   id: string;
