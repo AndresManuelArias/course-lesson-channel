@@ -50,7 +50,7 @@ describe("normalizeWhatsAppRecipient", () => {
 });
 
 describe("buildLessonText", () => {
-  it("includes title, caption and url", () => {
+  it("includes title, caption and url for link lessons", () => {
     expect(buildLessonText(baseMessage)).toBe(
       "Lección 1\n\nReflexión del día\n\nhttps://example.com/leccion-1",
     );
@@ -60,6 +60,18 @@ describe("buildLessonText", () => {
     expect(
       buildLessonText({ ...baseMessage, caption: "Lección 1" }),
     ).toBe("Lección 1\n\nhttps://example.com/leccion-1");
+  });
+
+  it("does not include file/media URL for non-link lessons", () => {
+    expect(
+      buildLessonText({
+        ...baseMessage,
+        contentType: LessonContentType.VIDEO,
+        mediaUrl: "/uploads/lessons/secret-video.mp4",
+        externalUrl: null,
+        caption: "Mira esto",
+      }),
+    ).toBe("Lección 1\n\nMira esto");
   });
 });
 
@@ -91,7 +103,7 @@ describe("buildMetaMessagePayload", () => {
     });
   });
 
-  it("maps a video lesson to a video message with caption", () => {
+  it("maps a video lesson to a video message with caption (without exposing file URL in text)", () => {
     const msg: WhatsAppLessonMessage = {
       ...baseMessage,
       contentType: LessonContentType.VIDEO,
@@ -105,7 +117,45 @@ describe("buildMetaMessagePayload", () => {
       type: "video",
       video: {
         link: "https://cdn.example.com/video-1.mp4",
-        caption: "Lección 1\n\nMira esto\n\nhttps://cdn.example.com/video-1.mp4",
+        caption: "Lección 1\n\nMira esto",
+      },
+    });
+  });
+
+  it("maps an image lesson to an image message with caption (without file URL)", () => {
+    const msg: WhatsAppLessonMessage = {
+      ...baseMessage,
+      contentType: LessonContentType.IMAGE,
+      mediaUrl: "/uploads/lessons/photo.jpg",
+      externalUrl: null,
+      caption: "Foto",
+    };
+    expect(buildMetaMessagePayload(msg)).toEqual({
+      messaging_product: "whatsapp",
+      to: "5215512345678",
+      type: "image",
+      image: {
+        link: "/uploads/lessons/photo.jpg",
+        caption: "Lección 1\n\nFoto",
+      },
+    });
+  });
+
+  it("maps a document lesson to a document message with caption (without file URL)", () => {
+    const msg: WhatsAppLessonMessage = {
+      ...baseMessage,
+      contentType: LessonContentType.DOCUMENT,
+      mediaUrl: "/uploads/lessons/doc.pdf",
+      externalUrl: null,
+      caption: "Documento",
+    };
+    expect(buildMetaMessagePayload(msg)).toEqual({
+      messaging_product: "whatsapp",
+      to: "5215512345678",
+      type: "document",
+      document: {
+        link: "/uploads/lessons/doc.pdf",
+        caption: "Lección 1\n\nDocumento",
       },
     });
   });

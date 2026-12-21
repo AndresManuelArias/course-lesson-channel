@@ -129,6 +129,28 @@ export function buildMetaMessagePayload(
     };
   }
 
+  if (message.contentType === "image" && message.mediaUrl) {
+    return {
+      ...base,
+      type: "image",
+      image: {
+        link: message.mediaUrl,
+        ...(bodyText ? { caption: truncate(bodyText, 1024) } : {}),
+      },
+    };
+  }
+
+  if (message.contentType === "document" && message.mediaUrl) {
+    return {
+      ...base,
+      type: "document",
+      document: {
+        link: message.mediaUrl,
+        ...(bodyText ? { caption: truncate(bodyText, 1024) } : {}),
+      },
+    };
+  }
+
   // Link lessons (or any lesson missing a media URL) fall back to a text message.
   // preview_url enables WhatsApp's link preview when a URL is present.
   return {
@@ -146,7 +168,11 @@ export function buildLessonText(message: WhatsAppLessonMessage): string {
   const lines: string[] = [];
   const title = message.lessonTitle?.trim();
   const caption = message.caption?.trim();
-  const url = (message.externalUrl ?? message.mediaUrl ?? "").trim();
+  // Only include URLs for link lessons. File/media lessons must not expose file paths/URLs in message text.
+  const url =
+    message.contentType === "link"
+      ? (message.externalUrl ?? message.mediaUrl ?? "").trim()
+      : "";
 
   if (title) lines.push(title);
   if (caption && caption !== title) lines.push(caption);

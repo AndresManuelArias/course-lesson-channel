@@ -188,13 +188,18 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
     const payload = buildBaileysMessagePayload(message);
     if (
       message.mediaUrl &&
-      (message.contentType === "audio" || message.contentType === "video")
+      (message.contentType === "audio" ||
+        message.contentType === "video" ||
+        message.contentType === "image" ||
+        message.contentType === "document")
     ) {
       const localMediaPath = getLocalLessonMediaPath(message.mediaUrl);
       if (localMediaPath) {
         const media = await readFile(localMediaPath);
         if ("audio" in payload) payload.audio = media;
         else if ("video" in payload) payload.video = media;
+        else if ("image" in payload) payload.image = media;
+        else if ("document" in payload) payload.document = media;
       }
     }
 
@@ -405,13 +410,39 @@ export function buildBaileysMessagePayload(
     };
   }
 
+  if (message.contentType === "image" && message.mediaUrl) {
+    return {
+      image: { url: message.mediaUrl },
+      mimetype: inferMimeType(message.mediaUrl, "image"),
+      ...(body ? { caption: body } : {}),
+    };
+  }
+
+  if (message.contentType === "document" && message.mediaUrl) {
+    const fileName = message.mediaUrl.split("/").pop()?.split("?")[0] || "documento";
+    return {
+      document: { url: message.mediaUrl },
+      mimetype: inferMimeType(message.mediaUrl, "document"),
+      fileName,
+      ...(body ? { caption: body } : {}),
+    };
+  }
+
   if (!body) {
+    // File/media lesson with no visible text: send media without caption when possible.
+    if (message.mediaUrl && (message.contentType === "image" || message.contentType === "document")) {
+      if (message.contentType === "image") {
+        return { image: { url: message.mediaUrl }, mimetype: inferMimeType(message.mediaUrl, "image") };
+      }
+      const fileName = message.mediaUrl.split("/").pop()?.split("?")[0] || "documento";
+      return { document: { url: message.mediaUrl }, mimetype: inferMimeType(message.mediaUrl, "document"), fileName };
+    }
     throw new Error("WhatsApp lesson message must contain text or media.");
   }
   return { text: body };
 }
 
-function inferMimeType(url: string, type: "audio" | "video"): string {
+function inferMimeType(url: string, type: "audio" | "video" | "image" | "document"): string {
   const path = url.split(/[?#]/, 1)[0].toLowerCase();
   if (type === "audio") {
     if (path.endsWith(".ogg")) return "audio/ogg; codecs=opus";
@@ -420,9 +451,29 @@ function inferMimeType(url: string, type: "audio" | "video"): string {
     return "audio/mpeg";
   }
 
-  if (path.endsWith(".webm")) return "video/webm";
-  if (path.endsWith(".mov")) return "video/quicktime";
-  return "video/mp4";
+  if (type === "video") {
+    if (path.endsWith(".webm")) return "video/webm";
+    if (path.endsWith(".mov")) return "video/quicktime";
+    return "video/mp4";
+  }
+
+  if (type === "image") {
+    if (path.endsWith(".png")) return "image/png";
+    if (path.endsWith(".webp")) return "image/webp";
+    if (path.endsWith(".gif")) return "image/gif";
+    return "image/jpeg";
+  }
+
+  if (path.endsWith(".pdf")) return "application/pdf";
+  if (path.endsWith(".doc")) return "application/msword";
+  if (path.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (path.endsWith(".xls")) return "application/vnd.ms-excel";
+  if (path.endsWith(".xlsx")) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  if (path.endsWith(".ppt")) return "application/vnd.ms-powerpoint";
+  if (path.endsWith(".pptx")) return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  if (path.endsWith(".txt")) return "text/plain";
+  if (path.endsWith(".zip")) return "application/zip";
+  return "application/octet-stream";
 }
 
 function getLocalLessonMediaPath(mediaUrl: string): string | null {

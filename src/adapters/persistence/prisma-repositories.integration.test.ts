@@ -399,11 +399,11 @@ describe("Prisma repositories (integration)", () => {
     expect(rows).toHaveLength(1);
   });
 
-  it("claimForSend: returns existing PENDING/SENT/DELIVERED as not claimed", async () => {
+  it("DB unique constraint: rejects duplicate delivery for same enrollment+lesson+scheduled_for_date", async () => {
     const { user, lesson1, enrollment } = await seedDeliveryGraph();
 
     await deliveries.create({
-      id: "d-sent",
+      id: "d1",
       user_id: user.id,
       enrollment_id: enrollment.id,
       lesson_id: lesson1.id,
@@ -411,34 +411,110 @@ describe("Prisma repositories (integration)", () => {
       status: "SENT",
       sent_at: t("2026-01-10T09:00:00Z"),
       viewed_at: null,
-      provider_message_id: "wamid-original",
+      provider_message_id: "wamid-1",
       error_message: null,
       created_at: t("2026-01-10T09:00:00Z"),
     });
 
-    const result = await deliveries.claimForSend({
-      id: "d-other",
-      user_id: user.id,
-      enrollment_id: enrollment.id,
-      lesson_id: lesson1.id,
-      scheduled_for_date: "2026-01-10",
-      created_at: t("2026-01-10T09:05:00Z"),
-    });
-
-    expect(result.claimed).toBe(false);
-    expect(result.delivery.id).toBe("d-sent");
-    expect(result.delivery.status).toBe("SENT");
-    expect(result.delivery.provider_message_id).toBe("wamid-original");
-
-    // No duplicate row created.
-    const rows = await prisma.lessonDelivery.findMany({
-      where: {
+    // Same idempotency key, different id => DB must reject (protects against double-send).
+    await expect(
+      deliveries.create({
+        id: "d1-dup",
+        user_id: user.id,
         enrollment_id: enrollment.id,
         lesson_id: lesson1.id,
         scheduled_for_date: "2026-01-10",
-      },
+        status: "PENDING",
+        sent_at: null,
+        viewed_at: null,
+        provider_message_id: null,
+        error_message: null,
+        created_at: t("2026-01-10T09:01:00Z"),
+      }),
+    ).rejects.toMatchObject({ code: "P2002" });
+
+    // A different scheduled day is a different idempotency key and is allowed.
+    const otherDay = await deliveries.create({
+      id: "d2-other-day",
+      user_id: user.id,
+      enrollment_id: enrollment.id,
+      lesson_id: lesson1.id,
+      scheduled_for_date: "2026-01-11",
+      status: "PENDING",
+      sent_at: null,
+      viewed_at: null,
+      provider_message_id: null,
+      error_message: null,
+      created_at: t("2026-01-11T09:00:00Z"),
     });
-    expect(rows).toHaveLength(1);
+    expect(otherDay.scheduled_for_date).toBe("2026-01-11");
+  });
+
+  it("claimForSend: returns existing PENDING/SENT/DELIVERED as not claimed", async () => {
+    const { user, lesson1, lesson2, enrollment } = await seedDeliveryGraph();
+
+    const cases = [
+      {
+        id: "d-pending",
+        lesson_id: lesson1.id,
+        scheduled_for_date: "2026-01-10",
+        status: "PENDING" as const,
+        sent_at: null,
+        provider_message_id: null,
+      },
+      {
+        id: "d-sent",
+        lesson_id: lesson1.id,
+        scheduled_for_date: "2026-01-11",
+        status: "SENT" as const,
+        sent_at: t("2026-01-11T09:00:00Z"),
+        provider_message_id: "wamid-sent",
+      },
+      {
+        id: "d-delivered",
+        lesson_id: lesson2.id,
+        scheduled_for_date: "2026-01-10",
+        status: "DELIVERED" as const,
+        sent_at: t("2026-01-10T09:00:00Z"),
+        provider_message_id: "wamid-delivered",
+      },
+    ];
+
+    for (const c of cases) {
+      await deliveries.create({
+        id: c.id,
+        user_id: user.id,
+        enrollment_id: enrollment.id,
+        lesson_id: c.lesson_id,
+        scheduled_for_date: c.scheduled_for_date,
+        status: c.status,
+        sent_at: c.sent_at,
+        viewed_at: null,
+        provider_message_id: c.provider_message_id,
+        error_message: null,
+        created_at: t("2026-01-10T09:00:00Z"),
+      });
+
+      const result = await deliveries.claimForSend({
+        id: `${c.id}-other`,
+        user_id: user.id,
+        enrollment_id: enrollment.id,
+        lesson_id: c.lesson_id,
+        scheduled_for_date: c.scheduled_for_date,
+        created_at: t("2026-01-10T09:05:00Z"),
+      });
+
+      expect(result.claimed).toBe(false);
+      expect(result.delivery.id).toBe(c.id);
+      expect(result.delivery.status).toBe(c.status);
+      expect(result.delivery.provider_message_id).toBe(c.provider_message_id);
+    }
+
+    // No duplicate rows created for any key.
+    const rows = await prisma.lessonDelivery.findMany({
+      where: { enrollment_id: enrollment.id },
+    });
+    expect(rows).toHaveLength(cases.length);
   });
 
   it("claimForSend: reclaims FAILED atomically (claimed=true) and clears send fields", async () => {

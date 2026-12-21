@@ -225,6 +225,31 @@ describe("HU-10 local flow (integration): block / advance / close", () => {
       fixedNow.toISOString(),
     );
 
+    // 1b) Idempotent rerun for the same day/key (partial-failure scenario):
+    // delivery was SENT but pointer was not advanced. Cron must not resend; it
+    // should report ALREADY_SENT and self-heal the pointer.
+    await prisma.enrollment.update({
+      where: { id: enrollment.id },
+      data: { current_order_index: 1 },
+    });
+    const r1rerun = await runCron.execute({ scheduledForDate: day1 });
+    expect(r1rerun.sent).toBe(0);
+    expect(r1rerun.skipped).toBe(1);
+    expect(r1rerun.results[0]).toMatchObject({
+      outcome: "SKIPPED_ALREADY_SENT",
+      enrollmentId: enrollment.id,
+      lessonId: lesson1.id,
+      deliveryId: d1?.id,
+    });
+    expect(whatsapp.sentMessages).toHaveLength(1); // no duplicate WhatsApp send
+    const d1Rows = await prisma.lessonDelivery.findMany({
+      where: { enrollment_id: enrollment.id, lesson_id: lesson1.id },
+    });
+    expect(d1Rows).toHaveLength(1);
+    expect(d1Rows[0]?.provider_message_id).toBe("wamid-sim-1");
+    const afterRerun = await enrollments.findById(enrollment.id);
+    expect(afterRerun?.current_order_index).toBe(2); // healed
+
     // 2) Next cron run is blocked while previous lesson is not read (read-gate).
     const r2 = await runCron.execute({ scheduledForDate: day2 });
     expect(r2.sent).toBe(0);
@@ -251,6 +276,14 @@ describe("HU-10 local flow (integration): block / advance / close", () => {
     expect(read1.transitionedToCompleted).toBe(false);
     expect(read1.delivery?.viewed_at?.toISOString()).toBe(fixedNow.toISOString());
     expect(read1.enrollment?.status).toBe(EnrollmentStatus.ACTIVE);
+
+    // Duplicate read event is idempotent (no timestamp overwrite, no state regression).
+    const read1Again = await markRead.execute({ deliveryId: d1!.id });
+    expect(read1Again.outcome).toBe("ALREADY_READ");
+    expect(read1Again.changed).toBe(false);
+    expect(read1Again.delivery?.viewed_at?.toISOString()).toBe(
+      fixedNow.toISOString(),
+    );
 
     const r3 = await runCron.execute({ scheduledForDate: day2 });
     expect(r3.sent).toBe(1);
@@ -280,6 +313,24 @@ describe("HU-10 local flow (integration): block / advance / close", () => {
     const afterSecondSend = await enrollments.findById(enrollment.id);
     expect(afterSecondSend?.current_order_index).toBe(3); // advanced past last lesson
     expect(afterSecondSend?.status).toBe(EnrollmentStatus.ACTIVE);
+
+    // Idempotent rerun for day2 (partial-failure scenario): pointer stuck at 2 but
+    // lesson 2 delivery already SENT for day2. No duplicate send; pointer heals.
+    await prisma.enrollment.update({
+      where: { id: enrollment.id },
+      data: { current_order_index: 2 },
+    });
+    const r3rerun = await runCron.execute({ scheduledForDate: day2 });
+    expect(r3rerun.sent).toBe(0);
+    expect(r3rerun.skipped).toBe(1);
+    expect(r3rerun.results[0]).toMatchObject({
+      outcome: "SKIPPED_ALREADY_SENT",
+      lessonId: lesson2.id,
+      deliveryId: d2.id,
+    });
+    expect(whatsapp.sentMessages).toHaveLength(2); // still only 2 sends total
+    const afterRerun2 = await enrollments.findById(enrollment.id);
+    expect(afterRerun2?.current_order_index).toBe(3); // healed
 
     // 4) Mark last lesson as read => enrollment is COMPLETED (close).
     const read2 = await markRead.execute({ deliveryId: d2!.id });

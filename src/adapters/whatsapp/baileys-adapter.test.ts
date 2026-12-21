@@ -49,7 +49,7 @@ describe("buildBaileysMessagePayload", () => {
     });
   });
 
-  it("adds lesson text as the video caption", () => {
+  it("adds lesson text as the video caption (without exposing file/URL in text)", () => {
     const payload = buildBaileysMessagePayload({
       ...baseMessage,
       contentType: "video",
@@ -59,7 +59,7 @@ describe("buildBaileysMessagePayload", () => {
     expect(payload).toEqual({
       video: { url: "https://example.com/lesson.mp4" },
       mimetype: "video/mp4",
-      caption: "Lección diaria\n\nhttps://example.com/lesson",
+      caption: "Lección diaria",
     });
   });
 
