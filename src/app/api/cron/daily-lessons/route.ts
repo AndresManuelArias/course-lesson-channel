@@ -98,13 +98,28 @@ async function handle(request: Request): Promise<Response> {
       );
     }
 
+    console.info("[cron/daily-lessons] invoking daily lessons cron", {
+      scheduledForDate,
+    });
+
     const result = await container.useCases.runDailyLessonsCron.execute({
       scheduledForDate,
     });
 
+    console.info("[cron/daily-lessons] completed", {
+      scheduledForDate: result.scheduledForDate,
+      processed: result.processed,
+      sent: result.sent,
+      skipped: result.skipped,
+      completed: result.completed,
+      failed: result.failed,
+    });
+
     return Response.json(result, { status: 200 });
   } catch (error) {
-    console.error("[cron/daily-lessons] unexpected error", error);
+    console.error("[cron/daily-lessons] unexpected error", {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

@@ -2,6 +2,7 @@ import { LessonDeliveryStatus } from "@/domain/entities";
 import type {
   Enrollment,
   Lesson,
+  LessonDelivery,
   ScheduledDate,
 } from "@/domain/entities";
 import {
@@ -98,6 +99,10 @@ export class RunDailyLessonsCronUseCase
     input: RunDailyLessonsCronInput,
   ): Promise<RunDailyLessonsCronResult> {
     const enrollments = await this.enrollments.listActive();
+    console.info("[cron] run started", {
+      scheduledForDate: input.scheduledForDate,
+      activeEnrollments: enrollments.length,
+    });
 
     const result: RunDailyLessonsCronResult = {
       scheduledForDate: input.scheduledForDate,
@@ -111,11 +116,32 @@ export class RunDailyLessonsCronUseCase
 
     for (const enrollment of enrollments) {
       result.processed += 1;
-      const item = await this.processEnrollment(
-        enrollment,
-        input.scheduledForDate,
-      );
+      let item: RunDailyLessonsCronItemResult;
+      try {
+        item = await this.processEnrollment(enrollment, input.scheduledForDate);
+      } catch (error) {
+        // Defensive: do not abort the whole run for one enrollment. No send happened
+        // after a claim failure path here; duplicates remain protected by claimForSend.
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+        item = {
+          enrollmentId: enrollment.id,
+          userId: enrollment.user_id,
+          courseId: enrollment.course_id,
+          outcome: "FAILED_SEND",
+          errorMessage,
+        };
+        console.error("[cron] unexpected error processing enrollment", {
+          scheduledForDate: input.scheduledForDate,
+          enrollmentId: enrollment.id,
+          userId: enrollment.user_id,
+          courseId: enrollment.course_id,
+          errorMessage,
+        });
+      }
+
       result.results.push(item);
+      this.logItemOutcome(input.scheduledForDate, item);
 
       switch (item.outcome) {
         case "SENT":
@@ -132,6 +158,15 @@ export class RunDailyLessonsCronUseCase
           break;
       }
     }
+
+    console.info("[cron] run finished", {
+      scheduledForDate: result.scheduledForDate,
+      processed: result.processed,
+      sent: result.sent,
+      skipped: result.skipped,
+      completed: result.completed,
+      failed: result.failed,
+    });
 
     return result;
   }
@@ -244,8 +279,9 @@ export class RunDailyLessonsCronUseCase
     }
 
     // Step 4: send via WhatsApp (only claim owner reaches this point).
+    let sendResult: { providerMessageId: string };
     try {
-      const sendResult = await this.whatsapp.sendLessonMessage({
+      sendResult = await this.whatsapp.sendLessonMessage({
         toPhone: user.whatsapp_phone,
         lessonTitle: lesson.title,
         contentType: lesson.content_type,
@@ -253,46 +289,112 @@ export class RunDailyLessonsCronUseCase
         externalUrl: lesson.external_url,
         caption: lesson.caption,
       });
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
 
-      const sentAt = this.clock.now();
-      const updatedDelivery = await this.deliveries.update(claim.delivery.id, {
+      // Send failed before a confirmed delivery: mark FAILED so the claim becomes retryable.
+      // No duplicate was sent because the provider call failed.
+      try {
+        const failedDelivery = await this.deliveries.update(claim.delivery.id, {
+          status: LessonDeliveryStatus.FAILED,
+          sent_at: null,
+          provider_message_id: null,
+          error_message: errorMessage,
+        });
+
+        return {
+          ...base,
+          outcome: "FAILED_SEND",
+          lessonId: lesson.id,
+          deliveryId: (failedDelivery ?? claim.delivery).id,
+          errorMessage,
+        };
+      } catch (markFailedError) {
+        const markFailedMessage =
+          markFailedError instanceof Error
+            ? markFailedError.message
+            : String(markFailedError);
+        console.error(
+          "[cron] send failed and delivery could not be marked FAILED; claim may remain PENDING (manual review required, no duplicate send)",
+          {
+            scheduledForDate,
+            enrollmentId: enrollment.id,
+            lessonId: lesson.id,
+            deliveryId: claim.delivery.id,
+            sendError: errorMessage,
+            markFailedError: markFailedMessage,
+          },
+        );
+        throw markFailedError;
+      }
+    }
+
+    // Provider accepted the send. Persist SENT before/with pointer advance.
+    // IMPORTANT: do NOT mark FAILED after this point; that would risk duplicate sends.
+    const sentAt = this.clock.now();
+    let updatedDelivery: LessonDelivery | null;
+    try {
+      updatedDelivery = await this.deliveries.update(claim.delivery.id, {
         status: LessonDeliveryStatus.SENT,
         sent_at: sentAt,
         provider_message_id: sendResult.providerMessageId,
         error_message: null,
       });
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      // Critical: provider send likely succeeded but we could not persist SENT.
+      // Leave claim as-is to avoid duplicate resend.
+      console.error(
+        "[cron] send succeeded but delivery could not be marked SENT; leaving claim unchanged to avoid duplicate send (manual review required)",
+        {
+          scheduledForDate,
+          enrollmentId: enrollment.id,
+          lessonId: lesson.id,
+          deliveryId: claim.delivery.id,
+          providerMessageId: sendResult.providerMessageId,
+          errorMessage,
+        },
+      );
+      throw error;
+    }
 
+    try {
       // Advance pointer after a successful send (HU-05/06/07). Pointer moves to next lesson.
       await this.enrollments.update(enrollment.id, {
         last_sent_at: sentAt,
         current_order_index: targetOrder + 1,
       });
-
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      // Delivery is already SENT; next run will self-heal the pointer via SKIPPED_ALREADY_SENT.
+      console.error(
+        "[cron] delivery marked SENT but enrollment pointer update failed; next run will self-heal pointer",
+        {
+          scheduledForDate,
+          enrollmentId: enrollment.id,
+          lessonId: lesson.id,
+          deliveryId: (updatedDelivery ?? claim.delivery).id,
+          providerMessageId: sendResult.providerMessageId,
+          errorMessage,
+        },
+      );
       return {
         ...base,
         outcome: "SENT",
         lessonId: lesson.id,
         deliveryId: (updatedDelivery ?? claim.delivery).id,
       };
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-
-      const failedDelivery = await this.deliveries.update(claim.delivery.id, {
-        status: LessonDeliveryStatus.FAILED,
-        sent_at: null,
-        provider_message_id: null,
-        error_message: errorMessage,
-      });
-
-      return {
-        ...base,
-        outcome: "FAILED_SEND",
-        lessonId: lesson.id,
-        deliveryId: (failedDelivery ?? claim.delivery).id,
-        errorMessage,
-      };
     }
+
+    return {
+      ...base,
+      outcome: "SENT",
+      lessonId: lesson.id,
+      deliveryId: (updatedDelivery ?? claim.delivery).id,
+    };
   }
 
   private async healEnrollmentPointerIfStale(
@@ -306,5 +408,42 @@ export class RunDailyLessonsCronUseCase
       current_order_index: targetOrder + 1,
       last_sent_at: enrollment.last_sent_at ?? sentAt,
     });
+    console.info("[cron] self-healed stale enrollment pointer", {
+      enrollmentId: enrollment.id,
+      courseId: enrollment.course_id,
+      fromOrder: targetOrder,
+      toOrder: targetOrder + 1,
+    });
+  }
+
+  private logItemOutcome(
+    scheduledForDate: ScheduledDate,
+    item: RunDailyLessonsCronItemResult,
+  ): void {
+    const payload = {
+      scheduledForDate,
+      enrollmentId: item.enrollmentId,
+      userId: item.userId,
+      courseId: item.courseId,
+      lessonId: item.lessonId ?? null,
+      deliveryId: item.deliveryId ?? null,
+      outcome: item.outcome,
+    };
+
+    if (item.outcome === "FAILED_SEND") {
+      console.error("[cron] delivery failed (retryable on next run)", {
+        ...payload,
+        errorMessage: item.errorMessage ?? "unknown error",
+      });
+      return;
+    }
+
+    if (item.outcome === "SENT") {
+      console.info("[cron] delivery sent", payload);
+      return;
+    }
+
+    // Skips/completions are expected idempotent outcomes; keep them visible for traceability.
+    console.info("[cron] enrollment skipped/no-op", payload);
   }
 }

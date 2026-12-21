@@ -134,6 +134,13 @@ export async function POST(request: Request): Promise<Response> {
       deliveryId: input.deliveryId,
     });
 
+    console.info("[simulator/read] mark read result", {
+      deliveryId: input.deliveryId,
+      outcome: result.outcome,
+      changed: result.changed,
+      transitionedToCompleted: result.transitionedToCompleted,
+    });
+
     if (result.outcome === "DELIVERY_NOT_FOUND") {
       return Response.json(
         {
@@ -164,7 +171,9 @@ export async function POST(request: Request): Promise<Response> {
       { status: 200 },
     );
   } catch (error) {
-    console.error("[simulator/read] POST error", error);
+    console.error("[simulator/read] POST error", {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

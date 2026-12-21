@@ -205,6 +205,9 @@ export async function POST(request: Request): Promise<Response> {
         if (!deliveryId) {
           // Unknown provider message id: safe no-op (idempotent / duplicate / stale webhook).
           notFound += 1;
+          console.info("[whatsapp/events] read event ignored (unknown provider message id)", {
+            providerMessageId: event.providerMessageId,
+          });
           continue;
         }
       }
@@ -216,7 +219,22 @@ export async function POST(request: Request): Promise<Response> {
       if (result.outcome === "MARKED_READ") marked += 1;
       else if (result.outcome === "ALREADY_READ") alreadyRead += 1;
       else notFound += 1;
+
+      console.info("[whatsapp/events] read event processed", {
+        deliveryId,
+        outcome: result.outcome,
+        changed: result.changed,
+        transitionedToCompleted: result.transitionedToCompleted,
+      });
     }
+
+    console.info("[whatsapp/events] batch summary", {
+      received: events.length,
+      processed,
+      marked,
+      alreadyRead,
+      notFound,
+    });
 
     // Always 200 for accepted webhooks (including duplicates / no-op) to prevent retry storms.
     return Response.json(
@@ -231,9 +249,11 @@ export async function POST(request: Request): Promise<Response> {
       { status: 200 },
     );
   } catch (error) {
-    console.error("[whatsapp/events] POST error", error);
-    // Return 200 for webhook safety? No - internal errors should be 500; Meta will retry.
-    // But we should not crash the process. Returning 500 is appropriate.
+    console.error("[whatsapp/events] POST error", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    // Return 500 for unexpected internal errors (Meta may retry). MarkDeliveryRead is
+    // idempotent, so retries are safe.
     return Response.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
