@@ -1,104 +1,179 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Holy Course Bible
 
-## Getting Started
+Aplicación Next.js para entregar lecciones diarias de cursos por WhatsApp. Soporta modo local (simulador), Meta WhatsApp Cloud API y Baileys (dispositivo vinculado).
 
-First, run the development server:
+## Stack y estructura
+
+- **Next.js 16** (App Router) + TypeScript.
+- **Persistencia:** Prisma + SQLite en desarrollo (`src/db/schema.prisma`, `src/db/dev.db`, migraciones en `src/db/migrations/`).
+- **Config/env:** contrato validado en `src/infrastructure/config/env.ts` (server-only). Plantilla: `.env.example`.
+- **Arquitectura:** dominio/casos de uso desacoplados de framework; handlers HTTP delgados.
+
+## Requisitos
+
+- Node.js + npm.
+- SQLite (opcional para inspección manual con `sqlite3`).
+
+## Setup local
 
 ```bash
+npm install
+cp .env.example .env
+npm run db:generate
+npm run db:migrate
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-## data base run verification
+La app queda en [http://localhost:3000](http://localhost:3000).
+
+## Variables de entorno
+
+Definir en `.env` (local) o en la plataforma de despliegue. No commitear secretos.
+
+| Variable | Requerida | Descripción |
+|---|---|---|
+| `DATABASE_URL` | sí | Conexión ORM. Dev SQLite: `file:./dev.db`. En prod usar PostgreSQL. |
+| `WHATSAPP_PROVIDER` | sí | `local` (simulador), `meta` (Cloud API) o `baileys` (dispositivo vinculado). Default: `local`. |
+| `CRON_SECRET` | sí | Secreto compartido para proteger el cron y endpoints administrativos/simulador en entornos no locales. |
+| `APP_BASE_URL` | no | Base URL usada por el scheduler interno para llamar al cron. Default local: `http://127.0.0.1:$PORT` (o `:3000`). |
+| `WHATSAPP_BAILEYS_AUTH_DIR` | solo `baileys` | Directorio de sesión Baileys. Default: `.data/whatsapp-baileys-auth`. Mantener en storage persistente; no commitear. |
+| `WHATSAPP_META_ACCESS_TOKEN` | solo `meta` | Token de WhatsApp Cloud API. |
+| `WHATSAPP_META_PHONE_NUMBER_ID` | solo `meta` | Phone number ID de Meta. |
+| `WHATSAPP_META_API_VERSION` | solo `meta` | Versión Graph API (default `v20.0`). |
+| `WHATSAPP_META_VERIFY_TOKEN` | solo `meta` | Token para verificación del webhook (GET challenge). |
+| `WHATSAPP_META_APP_SECRET` | recomendado `meta` | Secreto para validar firma `X-Hub-Signature-256` del webhook. |
+
+## Base de datos y migraciones
+
+- Schema Prisma: `src/db/schema.prisma`.
+- DB local (SQLite): `src/db/dev.db`.
+
+Comandos:
 
 ```bash
-npm run db:generate 
-npm run db:migrate -- --name init 
-
+npm run db:generate          # genera Prisma Client
+npm run db:migrate           # crea/aplica migración en desarrollo
+npm run db:migrate:deploy    # aplica migraciones existentes (deploy/prod)
+npm run db:studio            # abre Prisma Studio
 ```
 
-## Acceso a la base de datos SQLite
-
-La base de datos local se encuentra en `src/db/dev.db`.
-
-Con la interfaz de Prisma Studio:
-
-```bash
-npm run db:studio
-```
-
-Abre la interfaz en el navegador y permite consultar y editar los registros.
-
-Desde la terminal, si tienes instalado el cliente `sqlite3`:
+Inspección manual con SQLite:
 
 ```bash
 sqlite3 src/db/dev.db
+# .tables
+# SELECT * FROM users;
 ```
 
-Dentro de SQLite puedes usar, por ejemplo:
+## Ejecución y verificación
 
-```sql
-.tables
-.schema
-SELECT * FROM users;
-.quit
+```bash
+npm run dev          # servidor de desarrollo
+npm run build        # build de producción
+npm run start        # sirve build de producción
+npm run lint         # ESLint
+npm run test         # Vitest
+npm run typecheck    # TypeScript (tsc --noEmit)
 ```
 
-## Integración de WhatsApp con Baileys
+## Cron de lecciones diarias
 
-El proveedor `baileys` conecta una cuenta de WhatsApp mediante un dispositivo
-vinculado. Para emparejarlo, configura en `.env`:
+### Endpoint
 
-```env
-WHATSAPP_PROVIDER="baileys"
-WHATSAPP_BAILEYS_AUTH_DIR=".data/whatsapp-baileys-auth"
+`GET|POST /api/cron/daily-lessons` (`src/app/api/cron/daily-lessons/route.ts`).
+
+- **Auth:** requiere `Authorization: Bearer <CRON_SECRET>` o header `x-cron-secret`.
+- **Body/query:**
+  - `scheduledForDate` / `date`: `YYYY-MM-DD` (día calendario UTC). Si no se envía en modo manual, usa el día UTC actual.
+  - `dueNow`: `true`/`1` para procesar solo inscripciones cuyo `course.send_time_local` coincide con la hora local actual (minuto) del `user.timezone`.
+- **Respuesta:** resumen `{ processed, sent, skipped, completed, failed, results[] }`.
+
+Ejemplos manuales:
+
+```bash
+# Modo manual (fecha explícita)
+curl -X POST http://localhost:3000/api/cron/daily-lessons \
+  -H "Authorization: Bearer $CRON_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"scheduledForDate":"2026-12-21"}'
+
+# Modo "due now" (evalúa timezone del usuario + send_time_local del curso)
+curl -X POST http://localhost:3000/api/cron/daily-lessons \
+  -H "Authorization: Bearer $CRON_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"dueNow":true}'
 ```
 
-Luego ejecuta el comando y escanea el QR desde WhatsApp → Dispositivos
-vinculados:
+### Scheduler interno (node-cron)
+
+- `src/instrumentation.ts` inicia el scheduler en runtime `nodejs`.
+- `src/infrastructure/scheduler/daily-lessons.scheduler.ts` programa un tick **cada minuto** (`* * * * *`).
+- Cada tick hace `POST ${APP_BASE_URL}/api/cron/daily-lessons` con body `{"dueNow":true}` y `Authorization: Bearer $CRON_SECRET`.
+- Protecciones operativas: no se inicia en `NODE_ENV=test`; evita doble inicio con guard global; si falta `CRON_SECRET`, omite el tick con error en logs.
+- Para despliegues serverless/externos, se puede invocar el endpoint por un cron externo con el mismo contrato.
+
+### Comportamiento del caso de uso
+
+`RunDailyLessonsCronUseCase` procesa inscripciones activas elegibles:
+
+1. Obtiene la lección objetivo según `enrollment.current_order_index`; si no existe, marca la inscripción como `COMPLETED`.
+2. **Read-gate:** si `target_order > 1`, la entrega anterior debe existir y tener `viewed_at`; si no, omite.
+3. **Idempotencia:** reclama atómicamente el envío por `(enrollment, lesson, scheduled_for_date)` antes de enviar por WhatsApp; si ya fue enviado/está en vuelo, omite de forma segura.
+4. Envía por `WhatsAppPort`; al confirmar persiste entrega como `SENT` (`sent_at`, `provider_message_id`) y actualiza `last_sent_at`/avance de `current_order_index`.
+5. En `dueNow`, calcula fecha/hora local por usuario (`timezone`) y compara contra `course.send_time_local`; usuarios/zonas inválidas o no elegibles se omiten.
+
+## WhatsApp: proveedores y simulación
+
+### Local (`WHATSAPP_PROVIDER=local`)
+
+- No realiza llamadas reales a WhatsApp.
+- Útil para desarrollo/pruebas end-to-end con el mismo flujo de entregas.
+
+### Meta Cloud API (`WHATSAPP_PROVIDER=meta`)
+
+- Configurar variables `WHATSAPP_META_*`.
+- Webhook: `GET/POST /api/whatsapp/events`.
+  - `GET`: verificación de Meta (`hub.mode`, `hub.verify_token`, `hub.challenge`).
+  - `POST`: recibe estados; normaliza eventos `read` y marca la entrega como leída (idempotente). Valida firma `X-Hub-Signature-256` cuando hay `WHATSAPP_META_APP_SECRET`.
+
+### Baileys (`WHATSAPP_PROVIDER=baileys`)
+
+- Configurar `WHATSAPP_BAILEYS_AUTH_DIR`.
+- Vincular dispositivo (QR por terminal):
 
 ```bash
 npm run whatsapp:login
 ```
 
-Al terminar, inicia la aplicación con `npm run dev`. La sesión queda guardada
-en la carpeta configurada; no compartas ni subas esos archivos al repositorio.
-En producción, usa almacenamiento persistente y una sola instancia con esa
-sesión. Baileys se conecta mediante WhatsApp Web (no es la API oficial de Meta);
-usa esta integración solo para destinatarios que hayan dado su consentimiento.
+- Luego iniciar la app (`npm run dev`). La sesión queda en `WHATSAPP_BAILEYS_AUTH_DIR`.
+- Panel admin: [http://localhost:3000/whatsapp](http://localhost:3000/whatsapp) (estado/conexión/prueba de envío).
+- Endpoints admin Baileys: `/api/whatsapp/baileys/status`, `/api/whatsapp/baileys/connect`, `/api/whatsapp/baileys/test-send`.
+  - En desarrollo se permiten sin secreto para uso local.
+  - Fuera de desarrollo requieren secreto (`Authorization: Bearer <CRON_SECRET>` o `x-cron-secret`/`x-admin-secret`).
+- Nota operativa: Baileys usa WhatsApp Web (no API oficial Meta). Usar solo con consentimiento y una sola instancia por sesión.
 
-## verification test
+## Simulador / marcado de lectura
+
+- `POST /api/simulator/read`: marca una entrega como leída.
+  - Input: `{"deliveryId":"..."}` (JSON) o `?deliveryId=...`.
+  - Con `WHATSAPP_PROVIDER=local` no requiere secreto.
+  - Con otros providers requiere secreto (`Authorization: Bearer <CRON_SECRET>`, `x-simulator-secret` o `x-cron-secret`).
+- `POST /api/whatsapp/events` también acepta payloads locales/simulador (`deliveryId` / `providerMessageId`) y los procesa de forma idempotente (payloads locales no-Meta requieren auth cuando el provider no es `local`).
+
+Ejemplo:
+
 ```bash
-
-npm run lint 
-npm test
-npm run typecheck 
+curl -X POST http://localhost:3000/api/simulator/read \
+  -H "Content-Type: application/json" \
+  -d '{"deliveryId":"<DELIVERY_ID>"}'
 ```
 
+## Flujo E2E local (sugerido)
 
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Configurar `.env` con `WHATSAPP_PROVIDER=local` y `CRON_SECRET`.
+2. Levantar app: `npm run dev`.
+3. Crear usuario, curso y lección (panel/API) e inscribir usuario.
+4. Ejecutar cron manual (`dueNow` o `scheduledForDate`).
+5. Confirmar entrega `SENT` y avance de inscripción.
+6. Marcar lectura desde panel o `POST /api/simulator/read`.
+7. Ejecutar siguiente cron para validar read-gate / siguiente lección / completado.

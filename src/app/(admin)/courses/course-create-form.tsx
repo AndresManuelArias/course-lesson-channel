@@ -87,7 +87,7 @@ export function CourseCreateForm() {
                   value={sendTime}
                   onChange={(value) => setSendTime((value as string | null) ?? "08:00")}
                   format="HH:mm"
-                  disableClock={false}
+                  disableClock
                   clearIcon={null}
                   clockIcon={null}
                   required

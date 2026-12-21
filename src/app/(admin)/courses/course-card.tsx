@@ -221,7 +221,7 @@ export function CourseCard({ course }: { course: CourseCardData }) {
                     value={editTime}
                     onChange={(value) => setEditTime((value as string | null) ?? course.send_time_local)}
                     format="HH:mm"
-                    disableClock={false}
+                    disableClock
                     clearIcon={null}
                     clockIcon={null}
                     required
