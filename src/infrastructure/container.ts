@@ -7,7 +7,176 @@
  * - Driving adapters (src/app route handlers/UI) must resolve use cases from here.
  * - Domain and application layers must never import from infrastructure or adapters.
  *
- * Wires adapters (persistence, WhatsApp, media) to application use cases
- * based on environment configuration. Implemented in later phases (F2/F3).
+ * Selects concrete adapters by environment config and exposes wired use cases.
+ * No business logic lives here.
  */
-export {};
+
+import type { PrismaClient } from "@/db/client";
+import { prisma } from "@/db/client";
+import { getServerEnv } from "@/infrastructure/config";
+import type { AppConfig } from "@/infrastructure/config";
+import { SystemClock } from "@/infrastructure/system-clock";
+import { CryptoIdGenerator } from "@/infrastructure/crypto-id-generator";
+
+import { PrismaCourseRepository } from "@/adapters/persistence/prisma-course-repository";
+import { PrismaEnrollmentRepository } from "@/adapters/persistence/prisma-enrollment-repository";
+import { PrismaLessonDeliveryRepository } from "@/adapters/persistence/prisma-lesson-delivery-repository";
+import { PrismaLessonRepository } from "@/adapters/persistence/prisma-lesson-repository";
+import { PrismaUserRepository } from "@/adapters/persistence/prisma-user-repository";
+
+import { LocalSimulatorAdapter } from "@/adapters/whatsapp/local-simulator-adapter";
+import { MetaCloudAdapter } from "@/adapters/whatsapp/meta-cloud-adapter";
+
+import type {
+  ClockPort,
+  CourseRepositoryPort,
+  EnrollmentRepositoryPort,
+  IdGeneratorPort,
+  LessonDeliveryRepositoryPort,
+  LessonRepositoryPort,
+  UserRepositoryPort,
+  WhatsAppPort,
+} from "@/application/ports/out";
+
+import { CreateCourseUseCase } from "@/application/usecases/create-course";
+import { CreateLessonUseCase } from "@/application/usecases/create-lesson";
+import { EnrollUserInCourseUseCase } from "@/application/usecases/enroll-user-in-course";
+import { ListCoursesUseCase } from "@/application/usecases/list-courses";
+import { ListDeliveriesUseCase } from "@/application/usecases/list-deliveries";
+import { ListLessonsByCourseUseCase } from "@/application/usecases/list-lessons-by-course";
+import { MarkDeliveryReadUseCase } from "@/application/usecases/mark-delivery-read";
+import { RegisterUserUseCase } from "@/application/usecases/register-user";
+import { RunDailyLessonsCronUseCase } from "@/application/usecases/run-daily-lessons-cron";
+import { UpdateCourseUseCase } from "@/application/usecases/update-course";
+
+export interface AppUseCases {
+  createCourse: CreateCourseUseCase;
+  updateCourse: UpdateCourseUseCase;
+  listCourses: ListCoursesUseCase;
+  createLesson: CreateLessonUseCase;
+  listLessonsByCourse: ListLessonsByCourseUseCase;
+  registerUser: RegisterUserUseCase;
+  enrollUserInCourse: EnrollUserInCourseUseCase;
+  listDeliveries: ListDeliveriesUseCase;
+  runDailyLessonsCron: RunDailyLessonsCronUseCase;
+  markDeliveryRead: MarkDeliveryReadUseCase;
+}
+
+export interface AppContainer {
+  config: AppConfig;
+  useCases: AppUseCases;
+}
+
+export interface ContainerDeps {
+  prismaClient?: PrismaClient;
+  config?: AppConfig;
+  clock?: ClockPort;
+  ids?: IdGeneratorPort;
+  whatsapp?: WhatsAppPort;
+  courseRepository?: CourseRepositoryPort;
+  lessonRepository?: LessonRepositoryPort;
+  userRepository?: UserRepositoryPort;
+  enrollmentRepository?: EnrollmentRepositoryPort;
+  lessonDeliveryRepository?: LessonDeliveryRepositoryPort;
+}
+
+/**
+ * Selects the WhatsApp adapter based on validated config.
+ * Fails clearly when provider is unknown/misconfigured.
+ */
+export function createWhatsAppPort(config: AppConfig): WhatsAppPort {
+  switch (config.whatsapp.provider) {
+    case "local":
+      return new LocalSimulatorAdapter();
+    case "meta": {
+      const { accessToken, phoneNumberId, apiVersion } = config.whatsapp.meta;
+      // config validation should guarantee these when provider=meta; guard defensively.
+      if (!accessToken || !phoneNumberId) {
+        throw new Error(
+          "WHATSAPP_PROVIDER=meta requires WHATSAPP_META_ACCESS_TOKEN and WHATSAPP_META_PHONE_NUMBER_ID",
+        );
+      }
+      return new MetaCloudAdapter({ accessToken, phoneNumberId, apiVersion });
+    }
+    default: {
+      // Exhaustiveness guard - config should never allow this.
+      const neverProvider: never = config.whatsapp.provider;
+      throw new Error(`Unsupported WHATSAPP_PROVIDER: ${String(neverProvider)}`);
+    }
+  }
+}
+
+/**
+ * Builds a container by wiring concrete adapters to application use cases.
+ * Pure composition: no business logic, no I/O beyond constructing clients/adapters.
+ */
+export function createContainer(deps: ContainerDeps = {}): AppContainer {
+  const config = deps.config ?? getServerEnv();
+  const db = deps.prismaClient ?? prisma;
+
+  const clock = deps.clock ?? new SystemClock();
+  const ids = deps.ids ?? new CryptoIdGenerator();
+  const whatsapp = deps.whatsapp ?? createWhatsAppPort(config);
+
+  const courses = deps.courseRepository ?? new PrismaCourseRepository(db);
+  const lessons = deps.lessonRepository ?? new PrismaLessonRepository(db);
+  const users = deps.userRepository ?? new PrismaUserRepository(db);
+  const enrollments =
+    deps.enrollmentRepository ?? new PrismaEnrollmentRepository(db);
+  const deliveries =
+    deps.lessonDeliveryRepository ?? new PrismaLessonDeliveryRepository(db);
+
+  const useCases: AppUseCases = {
+    createCourse: new CreateCourseUseCase(courses, ids, clock),
+    updateCourse: new UpdateCourseUseCase(courses, clock),
+    listCourses: new ListCoursesUseCase(courses),
+    createLesson: new CreateLessonUseCase(lessons, courses, ids, clock),
+    listLessonsByCourse: new ListLessonsByCourseUseCase(lessons, courses),
+    registerUser: new RegisterUserUseCase(users, ids, clock),
+    enrollUserInCourse: new EnrollUserInCourseUseCase(
+      enrollments,
+      users,
+      courses,
+      ids,
+      clock,
+    ),
+    listDeliveries: new ListDeliveriesUseCase(deliveries, enrollments),
+    runDailyLessonsCron: new RunDailyLessonsCronUseCase(
+      enrollments,
+      lessons,
+      deliveries,
+      users,
+      whatsapp,
+      clock,
+      ids,
+    ),
+    markDeliveryRead: new MarkDeliveryReadUseCase(
+      deliveries,
+      lessons,
+      enrollments,
+      clock,
+    ),
+  };
+
+  return { config, useCases };
+}
+
+let cachedContainer: AppContainer | undefined;
+
+/**
+ * Returns the lazily-created singleton container.
+ * Use in route handlers/server actions to resolve use cases.
+ */
+export function getContainer(): AppContainer {
+  if (!cachedContainer) {
+    cachedContainer = createContainer();
+  }
+  return cachedContainer;
+}
+
+/**
+ * Resets the singleton container. Intended for tests.
+ */
+export function resetContainer(): void {
+  cachedContainer = undefined;
+}
