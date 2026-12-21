@@ -177,3 +177,51 @@ curl -X POST http://localhost:3000/api/simulator/read \
 5. Confirmar entrega `SENT` y avance de inscripción.
 6. Marcar lectura desde panel o `POST /api/simulator/read`.
 7. Ejecutar siguiente cron para validar read-gate / siguiente lección / completado.
+
+## Empaquetado Windows (standalone)
+
+La forma recomendada no es un `.exe` único (Next.js + Prisma + assets nativos). Se usa build **standalone** + Node en Windows.
+
+### Preparar paquete
+
+En Windows (recomendado por binarios nativos de Prisma/Node):
+
+```bat
+npm ci
+npm run package:windows
+```
+
+`npm run package:windows` ejecuta `next build` y crea `dist/windows-standalone/` con:
+- `server.js` + `.next/standalone`
+- `.next/static` y `public/`
+- `start.cmd`
+- `.env.example`
+- `db/schema.prisma` y `db/migrations/` (referencia operativa)
+
+### Ejecutar en Windows
+
+1. Instalar Node.js 20+ (o copiar `node.exe` portable en la carpeta).
+2. Crear `.env` junto a `start.cmd` (basado en `.env.example`).
+3. Configurar `DATABASE_URL` a una ruta SQLite escribible (ej. `file:./dev.db`).
+4. Preparar DB/migraciones (desde proyecto fuente: `npm run db:migrate:deploy`, o usar una DB preparada).
+5. Iniciar:
+
+```bat
+start.cmd
+```
+
+O manualmente:
+
+```bat
+set PORT=3000
+set NODE_ENV=production
+node server.js
+```
+
+### Recomendaciones
+
+- Compilar/empaquetar en **Windows** para asegurar binarios Prisma correctos.
+- Mantener el proceso activo: `node-cron` corre dentro del servidor; para producción en Windows usar servicio (ej. **NSSM**).
+- `public/uploads/` debe existir y ser escribible.
+- Configurar `APP_BASE_URL` (ej. `http://127.0.0.1:3000`) y `CRON_SECRET`.
+- No incluir `.env` real ni la carpeta de sesión Baileys en paquetes compartidos.

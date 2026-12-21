@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "package:windows": "npm run build && node scripts/package-windows-standalone.mjs",
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run",
