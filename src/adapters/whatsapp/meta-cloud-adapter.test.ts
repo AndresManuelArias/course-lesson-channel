@@ -216,4 +216,22 @@ describe("MetaCloudAdapter", () => {
       audio: { link: "https://cdn.example.com/audio.mp3" },
     });
   });
+
+  it("passes an abort signal and propagates timeout errors (so caller can mark FAILED)", async () => {
+    const timeoutError = new DOMException(
+      "The operation was aborted due to timeout",
+      "TimeoutError",
+    );
+    const fetchMock = vi.fn().mockRejectedValue(timeoutError);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const adapter = new MetaCloudAdapter({ ...config, timeoutMs: 50 });
+
+    await expect(adapter.sendLessonMessage(baseMessage)).rejects.toMatchObject({
+      name: "TimeoutError",
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
 });

@@ -122,7 +122,7 @@ describe("createContainer", () => {
     const lessonDeliveryRepository = {
       findById: noop,
       findByEnrollmentAndLesson: noop,
-      findByEnrollmentLessonScheduledDate: noop,
+      findByEnrollmentLessonAndScheduledDate: noop,
       listByEnrollmentId: noop,
       listByUserId: noop,
       create: noop,

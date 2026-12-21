@@ -11,7 +11,11 @@ export type MetaCloudAdapterConfig = {
   phoneNumberId: string;
   /** Graph API version, e.g. "v20.0". */
   apiVersion: string;
+  /** Request timeout in milliseconds (default: 15000). */
+  timeoutMs?: number;
 };
+
+const DEFAULT_TIMEOUT_MS = 15_000;
 
 type MetaMessagesResponse = {
   messages?: Array<{ id?: string }>;
@@ -38,11 +42,13 @@ export class MetaCloudAdapter implements WhatsAppPort {
   private readonly accessToken: string;
   private readonly phoneNumberId: string;
   private readonly apiVersion: string;
+  private readonly timeoutMs: number;
 
   constructor(config: MetaCloudAdapterConfig) {
     this.accessToken = config.accessToken;
     this.phoneNumberId = config.phoneNumberId;
     this.apiVersion = config.apiVersion;
+    this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
   async sendLessonMessage(
@@ -58,6 +64,7 @@ export class MetaCloudAdapter implements WhatsAppPort {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(this.timeoutMs),
     });
 
     const rawBody = await response.text();

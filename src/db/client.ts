@@ -1,8 +1,9 @@
 /**
  * Prisma client singleton (infrastructure/DB wiring).
  *
- * This is the only place that should import @prisma/client directly.
- * Repositories (F2.11) will receive this client via dependency injection.
+ * Owns PrismaClient construction. Persistence adapters may import Prisma
+ * types/error helpers, but this module is the single place that constructs
+ * the client. Repositories receive the client via dependency injection.
  *
  * Keep this module free of domain/business logic.
  */

@@ -34,3 +34,9 @@ Alcance: `src/adapters/persistence/*`, `src/adapters/whatsapp/*`, `src/db/schema
 - Sin secretos hardcodeados; config Meta validada por env.
 - Wiring container correcto (selección provider, deps, singleton lazy/reset).
 - Schema/migración con constraints esperadas (unique phone, lesson order por curso, enrollment user+course, delivery idempotency key; estados/defaults).
+
+## Estado de corrección
+- **MEDIUM 1 corregido:** `MetaCloudAdapter` usa `AbortSignal.timeout(...)` (default 15000ms, configurable) en `fetch`; el error de timeout/abort se propaga para que el caso de uso marque `FAILED`.
+- **LOW 2 corregido:** stub renombrado a `findByEnrollmentLessonAndScheduledDate` en `container.test.ts`.
+- **LOW 3 corregido:** comentario de `src/db/client.ts` actualizado.
+- Verificación: `npm run lint` ✅, `npm test` ✅ (10 archivos, 80 tests), `npm run typecheck` ✅.
