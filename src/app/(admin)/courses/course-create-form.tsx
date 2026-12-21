@@ -1,7 +1,10 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
+import TimePicker from "react-time-picker";
+import "react-time-picker/dist/TimePicker.css";
+import "react-clock/dist/Clock.css";
 import { createCourseAction, type CourseFormState } from "./actions";
 import { playUiSound } from "../sound-ui";
 
@@ -21,11 +24,13 @@ function SubmitButton() {
 
 export function CourseCreateForm() {
   const formRef = useRef<HTMLFormElement>(null);
+  const [sendTime, setSendTime] = useState<string | null>("08:00");
   const [state, formAction] = useActionState<CourseFormState, FormData>(
     async (prev, formData) => {
       const result = await createCourseAction(prev, formData);
       if (result.status === "success") {
         formRef.current?.reset();
+        setSendTime("08:00");
         playUiSound("success");
       } else if (result.status === "error") {
         playUiSound("error");
@@ -75,16 +80,22 @@ export function CourseCreateForm() {
               <label className="label" htmlFor="course-send-time">
                 Hora de envío local <span aria-hidden="true">*</span>
               </label>
-              <input
-                id="course-send-time"
-                name="send_time_local"
-                type="time"
-                className="input"
-                required
-                step={60}
-              />
+              <div className="time-picker-wrap">
+                <TimePicker
+                  id="course-send-time"
+                  name="send_time_local"
+                  value={sendTime}
+                  onChange={(value) => setSendTime(value as string | null)}
+                  format="HH:mm"
+                  disableClock={false}
+                  clearIcon={null}
+                  clockIcon={null}
+                  required
+                  className="time-picker"
+                />
+              </div>
               <p className="field-help">
-                Hora en formato 24h. Se interpreta con la zona horaria del
+                Selecciona la hora en formato 24h. Se interpreta con la zona horaria del
                 destinatario.
               </p>
             </div>

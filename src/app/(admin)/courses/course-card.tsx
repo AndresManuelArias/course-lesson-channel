@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
+import TimePicker from "react-time-picker";
+import "react-time-picker/dist/TimePicker.css";
+import "react-clock/dist/Clock.css";
 import {
   setCoursePublishedAction,
   updateCourseAction,
@@ -45,6 +48,7 @@ function formatDate(iso: string): string {
 
 export function CourseCard({ course }: { course: CourseCardData }) {
   const [editing, setEditing] = useState(false);
+  const [editTime, setEditTime] = useState<string | null>(course.send_time_local);
   const [publishPending, startPublishTransition] = useTransition();
   const [feedback, setFeedback] = useState<{
     ok: boolean;
@@ -204,15 +208,20 @@ export function CourseCard({ course }: { course: CourseCardData }) {
                 <label className="label" htmlFor={`time-${course.id}`}>
                   Hora de envío local <span aria-hidden="true">*</span>
                 </label>
-                <input
-                  id={`time-${course.id}`}
-                  name="send_time_local"
-                  type="time"
-                  className="input"
-                  defaultValue={course.send_time_local}
-                  required
-                  step={60}
-                />
+                <div className="time-picker-wrap">
+                  <TimePicker
+                    id={`time-${course.id}`}
+                    name="send_time_local"
+                    value={editTime}
+                    onChange={(value) => setEditTime((value as string | null) ?? course.send_time_local)}
+                    format="HH:mm"
+                    disableClock={false}
+                    clearIcon={null}
+                    clockIcon={null}
+                    required
+                    className="time-picker"
+                  />
+                </div>
               </div>
 
               <div className="field full">
