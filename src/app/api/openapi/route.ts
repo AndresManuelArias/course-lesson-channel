@@ -235,6 +235,10 @@ export async function GET(request: Request): Promise<Response> {
               description: "Unauthorized",
               content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
             },
+            "500": {
+              description: "Internal server error",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+            },
           },
         },
         post: {
@@ -272,6 +276,10 @@ export async function GET(request: Request): Promise<Response> {
               description: "Unauthorized",
               content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
             },
+            "500": {
+              description: "Internal server error",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+            },
           },
         },
       },
@@ -292,6 +300,10 @@ export async function GET(request: Request): Promise<Response> {
               description: "Forbidden (invalid verification token)",
               content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
             },
+            "500": {
+              description: "Internal server error",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+            },
           },
         },
         post: {
@@ -299,7 +311,8 @@ export async function GET(request: Request): Promise<Response> {
           summary: "Receive read events (Meta webhook / local simulator payload)",
           description:
             "Normalizes read events and marks deliveries as read (idempotent). Supports local payloads ({deliveryId}) and Meta status webhooks (statuses[].status='read'). " +
-            "When WHATSAPP_META_APP_SECRET is configured, Meta-shaped payloads or signed requests require valid x-hub-signature-256.",
+            "When WHATSAPP_META_APP_SECRET is configured, Meta-shaped payloads or signed requests require valid x-hub-signature-256. " +
+            "Local/non-Meta payloads require WHATSAPP_PROVIDER=local or a valid shared secret (Authorization: Bearer <CRON_SECRET> / x-simulator-secret / x-cron-secret); unauthorized local payloads are rejected.",
           requestBody: {
             required: true,
             content: {
@@ -347,7 +360,11 @@ export async function GET(request: Request): Promise<Response> {
               content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
             },
             "401": {
-              description: "Invalid Meta signature",
+              description: "Invalid Meta signature or unauthorized local payload",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+            },
+            "500": {
+              description: "Internal server error",
               content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
             },
           },

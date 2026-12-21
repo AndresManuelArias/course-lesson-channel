@@ -44,3 +44,9 @@ Alcance: `src/app/api/cron/daily-lessons/*`, `src/app/api/whatsapp/events/*`, `s
 ## Riesgos residuales (no defectos)
 - Ambigüedad si `provider_message_id` no fuera único entre registros (asumido único).
 - Caso borde: si falla envío y también falla marcar FAILED, claim puede quedar PENDING (seguro contra duplicado, requiere intervención operativa).
+
+## Estado de corrección
+- **HIGH corregido:** `api/whatsapp/events` exige auth explícita para payloads locales/no-Meta (`provider=local` o secret compartido CRON/simulator; comparación timing-safe). Flujo Meta firmado sin cambios.
+- **MEDIUM corregido:** `api/cron/daily-lessons` POST JSON estricto: shape/campo de fecha inválido o faltante => `400` (ya no cae a “hoy UTC”); default UTC solo cuando no hay body JSON.
+- **LOW corregido:** contabilidad webhook consistente (`processed` incluye not-found); OpenAPI documenta 500 y seguridad condicional de webhook/simulator.
+- Verificación: `npm run lint` ✅, `npm test` ✅ (14 archivos, 116 tests), `npm run typecheck` ✅.

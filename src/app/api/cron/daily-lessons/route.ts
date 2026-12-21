@@ -55,16 +55,31 @@ async function readScheduledDateInput(
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("application/json")) return undefined;
 
-  const body = (await request.json()) as unknown;
+  const rawBody = await request.text();
+  if (rawBody.trim() === "") return undefined;
+
+  let body: unknown;
+  try {
+    body = JSON.parse(rawBody) as unknown;
+  } catch {
+    throw new SyntaxError("Invalid JSON body");
+  }
+
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return undefined;
+    return "__INVALID_SCHEDULED_DATE_BODY__";
   }
 
   const record = body as Record<string, unknown>;
+  const hasDateField =
+    Object.prototype.hasOwnProperty.call(record, "scheduledForDate") ||
+    Object.prototype.hasOwnProperty.call(record, "date");
+  if (!hasDateField) {
+    return "__MISSING_SCHEDULED_DATE__";
+  }
+
   const value = record.scheduledForDate ?? record.date;
-  if (value === undefined) return undefined;
-  if (typeof value === "string") return value;
-  return "__INVALID_SCHEDULED_DATE_TYPE__";
+  if (typeof value !== "string") return "__INVALID_SCHEDULED_DATE_TYPE__";
+  return value;
 }
 
 async function handle(request: Request): Promise<Response> {
@@ -85,6 +100,20 @@ async function handle(request: Request): Promise<Response> {
       rawScheduledForDate = await readScheduledDateInput(request);
     } catch {
       return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    if (
+      rawScheduledForDate === "__INVALID_SCHEDULED_DATE_BODY__" ||
+      rawScheduledForDate === "__MISSING_SCHEDULED_DATE__" ||
+      rawScheduledForDate === "__INVALID_SCHEDULED_DATE_TYPE__"
+    ) {
+      return Response.json(
+        {
+          error:
+            "Invalid request body. Expected JSON object with scheduledForDate/date (YYYY-MM-DD).",
+        },
+        { status: 400 },
+      );
     }
 
     const scheduledForDate = (rawScheduledForDate ?? getUtcTodayDate()).trim();

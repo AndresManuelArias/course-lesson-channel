@@ -16,15 +16,19 @@ vi.mock("@/infrastructure/container", () => ({
 function makeContainer(overrides?: {
   verifyToken?: string;
   appSecret?: string;
+  provider?: "local" | "meta";
+  cronSecret?: string;
 }) {
   return {
     config: {
       whatsapp: {
+        provider: overrides?.provider ?? "local",
         meta: {
           verifyToken: overrides?.verifyToken ?? "verify-token",
           appSecret: overrides?.appSecret ?? "",
         },
       },
+      cron: { secret: overrides?.cronSecret ?? "test-cron-secret" },
     },
     useCases: {
       markDeliveryRead: {
@@ -261,7 +265,12 @@ describe("/api/whatsapp/events", () => {
 
       expect(res.status).toBe(200);
       expect(executeMock).not.toHaveBeenCalled();
-      await expect(res.json()).resolves.toMatchObject({ ok: true, notFound: 1, processed: 0 });
+      await expect(res.json()).resolves.toMatchObject({
+        ok: true,
+        received: 1,
+        processed: 1,
+        notFound: 1,
+      });
     });
 
     it("returns 400 for invalid JSON", async () => {
@@ -299,6 +308,45 @@ describe("/api/whatsapp/events", () => {
 
       expect(res.status).toBe(401);
       expect(executeMock).not.toHaveBeenCalled();
+    });
+
+    it("rejects non-local local-style payload without shared secret", async () => {
+      getContainerMock.mockReturnValue(
+        makeContainer({ provider: "meta", cronSecret: "secret-123" }),
+      );
+      const { POST } = await import("./route");
+
+      const res = await POST(
+        new Request("http://localhost/api/whatsapp/events", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ deliveryId: "del-1" }),
+        }),
+      );
+
+      expect(res.status).toBe(401);
+      expect(executeMock).not.toHaveBeenCalled();
+    });
+
+    it("accepts non-local local-style payload with valid shared secret", async () => {
+      getContainerMock.mockReturnValue(
+        makeContainer({ provider: "meta", cronSecret: "secret-123" }),
+      );
+      const { POST } = await import("./route");
+
+      const res = await POST(
+        new Request("http://localhost/api/whatsapp/events", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-simulator-secret": "secret-123",
+          },
+          body: JSON.stringify({ deliveryId: "del-1" }),
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(executeMock).toHaveBeenCalledWith({ deliveryId: "del-1" });
     });
 
     it("accepts valid Meta signature when app secret is configured", async () => {

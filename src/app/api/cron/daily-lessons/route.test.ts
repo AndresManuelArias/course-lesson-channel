@@ -89,7 +89,7 @@ describe("GET/POST /api/cron/daily-lessons", () => {
     });
   });
 
-  it("defaults to current UTC date when date is omitted (POST JSON also supported)", async () => {
+  it("defaults to current UTC date when date is omitted (POST with no JSON body)", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-21T23:15:00.000Z"));
     const { POST } = await import("./route");
@@ -99,9 +99,7 @@ describe("GET/POST /api/cron/daily-lessons", () => {
         method: "POST",
         headers: {
           authorization: "Bearer test-cron-secret",
-          "content-type": "application/json",
         },
-        body: JSON.stringify({}),
       }),
     );
 
@@ -125,5 +123,34 @@ describe("GET/POST /api/cron/daily-lessons", () => {
 
     expect(res.status).toBe(200);
     expect(executeMock).toHaveBeenCalledWith({ scheduledForDate: "2026-12-25" });
+  });
+
+  it("returns 400 for POST JSON body with missing/malformed date shape", async () => {
+    const { POST } = await import("./route");
+    const headers = {
+      authorization: "Bearer test-cron-secret",
+      "content-type": "application/json",
+    };
+
+    const cases = [
+      JSON.stringify([]),
+      JSON.stringify("x"),
+      JSON.stringify({ foo: "bar" }),
+      JSON.stringify({}),
+      JSON.stringify({ scheduledForDate: 123 }),
+    ];
+
+    for (const body of cases) {
+      executeMock.mockClear();
+      const res = await POST(
+        new Request("http://localhost/api/cron/daily-lessons", {
+          method: "POST",
+          headers,
+          body,
+        }),
+      );
+      expect(res.status).toBe(400);
+      expect(executeMock).not.toHaveBeenCalled();
+    }
   });
 });

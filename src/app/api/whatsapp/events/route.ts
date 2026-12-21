@@ -20,6 +20,30 @@ function getArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+function safeEqualSecret(provided: string, expected: string): boolean {
+  const providedBuf = Buffer.from(provided);
+  const expectedBuf = Buffer.from(expected);
+  if (providedBuf.length !== expectedBuf.length) return false;
+  return timingSafeEqual(providedBuf, expectedBuf);
+}
+
+function extractProvidedSecret(request: Request): string | null {
+  const authorization = request.headers.get("authorization");
+  if (authorization) {
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
+    const token = match?.[1]?.trim();
+    if (token) return token;
+  }
+
+  const simulatorSecret = request.headers.get("x-simulator-secret")?.trim();
+  if (simulatorSecret) return simulatorSecret;
+
+  const cronSecret = request.headers.get("x-cron-secret")?.trim();
+  if (cronSecret) return cronSecret;
+
+  return null;
+}
+
 /**
  * Normalizes supported webhook payloads into read events.
  * Supported shapes:
@@ -178,10 +202,35 @@ export async function POST(request: Request): Promise<Response> {
     // when the payload is not a Meta webhook shape AND no signature header is present.
     const appSecret = container.config.whatsapp.meta.appSecret;
     const signatureHeader = request.headers.get("x-hub-signature-256");
+    const metaShape = isMetaWebhookPayload(payload);
     if (appSecret) {
-      const mustVerify = isMetaWebhookPayload(payload) || signatureHeader !== null;
+      const mustVerify = metaShape || signatureHeader !== null;
       if (mustVerify && !verifyMetaSignature(rawBody, signatureHeader, appSecret)) {
         return Response.json({ error: "Invalid signature" }, { status: 401 });
+      }
+    }
+
+    // Local/simulator (non-Meta) payloads are mutating; require explicit auth so
+    // public callers cannot mark deliveries as read in non-local environments.
+    // Meta-shaped webhooks follow the Meta verification path above.
+    if (!metaShape) {
+      const isLocalProvider = container.config.whatsapp.provider === "local";
+      if (!isLocalProvider) {
+        const providedSecret = extractProvidedSecret(request);
+        const expectedSecret = container.config.cron.secret;
+        if (
+          !providedSecret ||
+          !expectedSecret ||
+          !safeEqualSecret(providedSecret, expectedSecret)
+        ) {
+          return Response.json(
+            {
+              error:
+                "Unauthorized. Local webhook payloads require WHATSAPP_PROVIDER=local or a valid shared secret.",
+            },
+            { status: 401 },
+          );
+        }
       }
     }
 
@@ -204,6 +253,7 @@ export async function POST(request: Request): Promise<Response> {
         deliveryId = found?.id ?? null;
         if (!deliveryId) {
           // Unknown provider message id: safe no-op (idempotent / duplicate / stale webhook).
+          processed += 1;
           notFound += 1;
           console.info("[whatsapp/events] read event ignored (unknown provider message id)", {
             providerMessageId: event.providerMessageId,
