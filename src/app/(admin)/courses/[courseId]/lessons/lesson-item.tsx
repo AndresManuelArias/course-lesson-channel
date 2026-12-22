@@ -84,7 +84,8 @@ function kindForContentType(contentType: string): AttachKind {
 function acceptForKind(kind: AttachKind): string {
   switch (kind) {
     case "audio":
-      return "audio/*";
+      // Include video/mp4 (.mp4) because some audio files are stored as mp4 containers.
+      return "audio/*,.mp3,.m4a,.wav,.ogg,.aac,.mp4,video/mp4";
     case "photo_video":
       return "image/*,video/*";
     case "document":

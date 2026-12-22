@@ -91,9 +91,11 @@ export async function createLessonAction(
   }
 
   if (file && contentType !== "link") {
-    const isAudio = file.type.startsWith("audio/");
-    const isVideo = file.type.startsWith("video/");
-    const isImage = file.type.startsWith("image/");
+    const mime = file.type.toLowerCase();
+    const ext = path.extname(file.name).toLowerCase();
+    const isAudio = mime.startsWith("audio/") || (contentType === "audio" && (ext === ".mp4" || mime === "video/mp4"));
+    const isVideo = mime.startsWith("video/") || [".mp4",".mov",".webm",".mkv",".avi"].includes(ext);
+    const isImage = mime.startsWith("image/");
     if (contentType === "audio" && !isAudio) {
       return { status: "error", message: "El archivo seleccionado no es un audio válido." };
     }
@@ -194,9 +196,11 @@ export async function updateLessonAction(
   }
 
   if (file && contentType !== "link") {
-    const isAudio = file.type.startsWith("audio/");
-    const isVideo = file.type.startsWith("video/");
-    const isImage = file.type.startsWith("image/");
+    const mime = file.type.toLowerCase();
+    const ext = path.extname(file.name).toLowerCase();
+    const isAudio = mime.startsWith("audio/") || (contentType === "audio" && (ext === ".mp4" || mime === "video/mp4"));
+    const isVideo = mime.startsWith("video/") || [".mp4",".mov",".webm",".mkv",".avi"].includes(ext);
+    const isImage = mime.startsWith("image/");
     if (contentType === "audio" && !isAudio) {
       return { status: "error", message: "El archivo seleccionado no es un audio válido." };
     }

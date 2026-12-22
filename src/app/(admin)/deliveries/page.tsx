@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { getContainer } from "@/infrastructure/container";
 import { MarkReadButton } from "./mark-read-button";
+import { SendAndCompleteButton } from "./send-and-complete-button";
 
 export const metadata = {
   title: "Entregas | Holy Course Bible",
@@ -471,6 +472,9 @@ async function DeliveriesPanel({
                             <span className="delivery-gate-dot" aria-hidden="true" />
                             Pendiente de lectura (solo lectura)
                           </p>
+                        ) : null}
+                        {!viewed && item.enrollment_status === "ACTIVE" ? (
+                          <SendAndCompleteButton deliveryId={delivery.id} />
                         ) : null}
                         {!viewed && isSentOrDelivered ? (
                           <p className="delivery-gate-note">

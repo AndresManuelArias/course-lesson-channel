@@ -12,4 +12,5 @@ export * from "./unenroll-user-from-course";
 export * from "./list-enrollments";
 export * from "./list-deliveries";
 export * from "./run-daily-lessons-cron";
+export * from "./send-and-complete-delivery";
 export * from "./mark-delivery-read";

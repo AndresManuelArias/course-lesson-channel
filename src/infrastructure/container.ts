@@ -53,6 +53,7 @@ import { ListUsersUseCase } from "@/application/usecases/list-users";
 import { MarkDeliveryReadUseCase } from "@/application/usecases/mark-delivery-read";
 import { RegisterUserUseCase } from "@/application/usecases/register-user";
 import { RunDailyLessonsCronUseCase } from "@/application/usecases/run-daily-lessons-cron";
+import { SendAndCompleteDeliveryUseCase } from "@/application/usecases/send-and-complete-delivery";
 import { UnenrollUserFromCourseUseCase } from "@/application/usecases/unenroll-user-from-course";
 import { UpdateCourseUseCase } from "@/application/usecases/update-course";
 import { UpdateLessonUseCase } from "@/application/usecases/update-lesson";
@@ -72,6 +73,7 @@ export interface AppUseCases {
   listEnrollments: ListEnrollmentsUseCase;
   listDeliveries: ListDeliveriesUseCase;
   runDailyLessonsCron: RunDailyLessonsCronUseCase;
+  sendAndCompleteDelivery: SendAndCompleteDeliveryUseCase;
   markDeliveryRead: MarkDeliveryReadUseCase;
 }
 
@@ -202,6 +204,14 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
       clock,
       ids,
       courses,
+    ),
+    sendAndCompleteDelivery: new SendAndCompleteDeliveryUseCase(
+      deliveries,
+      lessons,
+      enrollments,
+      users,
+      whatsapp,
+      clock,
     ),
     markDeliveryRead,
   };

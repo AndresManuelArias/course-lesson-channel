@@ -67,3 +67,39 @@ export async function markDeliveryReadAction(
     };
   }
 }
+
+export type SendAndCompleteDeliveryState = {
+  status: "idle" | "success" | "error";
+  message: string;
+};
+
+export async function sendAndCompleteDeliveryAction(
+  _prevState: SendAndCompleteDeliveryState,
+  formData: FormData,
+): Promise<SendAndCompleteDeliveryState> {
+  void _prevState;
+
+  const deliveryId = String(formData.get("deliveryId") ?? "").trim();
+  if (!deliveryId) {
+    return { status: "error", message: "Falta el identificador de la entrega." };
+  }
+
+  try {
+    const result = await getContainer().useCases.sendAndCompleteDelivery.execute({
+      deliveryId,
+    });
+
+    revalidatePath("/deliveries");
+
+    const sentPart = result.sentNow ? "Envío ejecutado." : "La entrega ya estaba enviada.";
+    const readPart = result.markedRead ? " Marcada como leída." : " Ya estaba leída.";
+    const completePart = result.completed ? " Inscripción completada." : "";
+
+    return {
+      status: "success",
+      message: `${sentPart}${readPart}${completePart}`.trim(),
+    };
+  } catch (error) {
+    return { status: "error", message: toUserErrorMessage(error, "No se pudo enviar/completar la entrega.") };
+  }
+}
