@@ -48,6 +48,8 @@ export type RuntimeConfig = {
   appBaseUrl: string | null;
   /** When true, the in-process daily-lessons scheduler must not start. */
   disableInternalCron: boolean;
+  /** Desktop runtime mode (Electron shell). Enables local-only desktop behaviors. */
+  desktopMode: boolean;
 };
 
 export type AppConfig = {
@@ -234,6 +236,7 @@ export function readEnv(source: EnvSource = process.env): AppConfig {
     port: parseOptionalPort(readString(source, "PORT")),
     appBaseUrl: parseOptionalUrl(readString(source, "APP_BASE_URL"), "APP_BASE_URL"),
     disableInternalCron: parseBoolean(readString(source, "DISABLE_INTERNAL_CRON"), "DISABLE_INTERNAL_CRON"),
+    desktopMode: parseBoolean(readString(source, "APP_DESKTOP_MODE"), "APP_DESKTOP_MODE"),
   };
 
   const config: AppConfig = {

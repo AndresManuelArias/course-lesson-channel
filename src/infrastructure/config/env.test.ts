@@ -127,6 +127,7 @@ describe("readEnv (WhatsApp provider config swap)", () => {
       port: null,
       appBaseUrl: null,
       disableInternalCron: false,
+      desktopMode: false,
     });
   });
 
@@ -137,6 +138,7 @@ describe("readEnv (WhatsApp provider config swap)", () => {
       PORT: "4010",
       APP_BASE_URL: "http://localhost:4010/",
       DISABLE_INTERNAL_CRON: "true",
+      APP_DESKTOP_MODE: "true",
     });
 
     expect(config.runtime).toEqual({
@@ -144,6 +146,7 @@ describe("readEnv (WhatsApp provider config swap)", () => {
       port: 4010,
       appBaseUrl: "http://localhost:4010",
       disableInternalCron: true,
+      desktopMode: true,
     });
   });
 
@@ -154,6 +157,7 @@ describe("readEnv (WhatsApp provider config swap)", () => {
       PORT: "",
       APP_BASE_URL: "",
       DISABLE_INTERNAL_CRON: "0",
+      APP_DESKTOP_MODE: "",
     });
 
     expect(config.runtime).toEqual({
@@ -161,6 +165,7 @@ describe("readEnv (WhatsApp provider config swap)", () => {
       port: null,
       appBaseUrl: null,
       disableInternalCron: false,
+      desktopMode: false,
     });
   });
 

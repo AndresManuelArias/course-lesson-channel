@@ -34,6 +34,10 @@ export function isBaileysAdminAuthorized(
   // Safe local-dev convenience for the admin panel.
   if (container.config.nodeEnv === "development") return true;
 
+  // Desktop local app runs on loopback and has no separate admin auth UI.
+  // The shell is responsible for keeping the server local-only.
+  if (container.config.runtime.desktopMode) return true;
+
   const providedSecret = extractProvidedSecret(request);
   const expectedSecret = container.config.cron.secret;
   if (!providedSecret || !expectedSecret) return false;

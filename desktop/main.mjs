@@ -146,6 +146,7 @@ async function startNextServer(logFile) {
     UPLOADS_DIR: process.env.UPLOADS_DIR?.trim() || path.join(dataDir, "uploads"),
     LOGS_DIR: process.env.LOGS_DIR?.trim() || path.join(dataDir, "logs"),
     CRON_SECRET: process.env.CRON_SECRET?.trim() || "desktop-local-cron-secret",
+    APP_DESKTOP_MODE: process.env.APP_DESKTOP_MODE?.trim() || "true",
     // Prisma/Next resolve relative paths from cwd; force standalone dir.
     ELECTRON_RUN_AS_NODE: "1",
   };
