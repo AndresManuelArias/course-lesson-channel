@@ -5,6 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { getContainer } from "@/infrastructure/container";
+import { getLessonsUploadsDir } from "@/infrastructure/paths";
 import { toUserErrorMessage } from "../../../_lib/errors";
 
 export type LessonFormState = {
@@ -45,7 +46,7 @@ function safeFileName(name: string): string {
 
 async function saveUploadedFile(file: File): Promise<string> {
   const bytes = Buffer.from(await file.arrayBuffer());
-  const dir = path.join(process.cwd(), "public", "uploads", "lessons");
+  const dir = getLessonsUploadsDir();
   await mkdir(dir, { recursive: true });
   const fileName = `${Date.now()}-${randomUUID().slice(0, 8)}-${safeFileName(file.name)}`;
   const fullPath = path.join(dir, fileName);

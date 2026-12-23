@@ -19,6 +19,7 @@ import type {
   WhatsAppTestMessageResult,
   WhatsAppTestMessageStatus,
 } from "@/application/ports/out";
+import { getLessonsUploadsDir } from "@/infrastructure/paths";
 import { buildLessonText } from "./meta-cloud-adapter";
 
 const CONNECT_TIMEOUT_MS = 60_000;
@@ -476,7 +477,7 @@ function inferMimeType(url: string, type: "audio" | "video" | "image" | "documen
   return "application/octet-stream";
 }
 
-function getLocalLessonMediaPath(mediaUrl: string): string | null {
+export function getLocalLessonMediaPath(mediaUrl: string): string | null {
   const match = /^\/uploads\/lessons\/([A-Za-z0-9._-]+)$/.exec(mediaUrl);
   if (!match) {
     if (mediaUrl.startsWith("/uploads/lessons/")) {
@@ -485,7 +486,7 @@ function getLocalLessonMediaPath(mediaUrl: string): string | null {
     return null;
   }
 
-  const uploadsDir = resolve(process.cwd(), "public", "uploads", "lessons");
+  const uploadsDir = resolve(getLessonsUploadsDir());
   const mediaPath = resolve(uploadsDir, match[1]);
   if (!mediaPath.startsWith(`${uploadsDir}${sep}`)) {
     throw new Error("Invalid local lesson media path.");

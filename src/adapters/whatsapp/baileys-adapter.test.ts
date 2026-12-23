@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { WhatsAppLessonMessage } from "@/application/ports/out";
 import {
   buildBaileysMessagePayload,
+  getLocalLessonMediaPath,
   normalizeBaileysRecipient,
 } from "./baileys-adapter";
 
@@ -77,5 +79,41 @@ describe("buildBaileysMessagePayload", () => {
         externalUrl: null,
       }),
     ).toThrow(/must contain text or media/);
+  });
+});
+
+describe("getLocalLessonMediaPath", () => {
+  const prevAppDataDir = process.env.APP_DATA_DIR;
+  const prevDataDir = process.env.DATA_DIR;
+  const prevUploadsDir = process.env.UPLOADS_DIR;
+
+  afterEach(() => {
+    if (prevAppDataDir === undefined) delete process.env.APP_DATA_DIR;
+    else process.env.APP_DATA_DIR = prevAppDataDir;
+    if (prevDataDir === undefined) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = prevDataDir;
+    if (prevUploadsDir === undefined) delete process.env.UPLOADS_DIR;
+    else process.env.UPLOADS_DIR = prevUploadsDir;
+  });
+
+  it("resolves local lesson media under the configured lessons uploads dir", () => {
+    process.env.APP_DATA_DIR = "/tmp/holy-course-data";
+    delete process.env.DATA_DIR;
+    delete process.env.UPLOADS_DIR;
+
+    const resolved = getLocalLessonMediaPath("/uploads/lessons/lesson-1.mp3");
+    expect(resolved).toBe(
+      path.resolve("/tmp/holy-course-data/public/uploads/lessons/lesson-1.mp3"),
+    );
+  });
+
+  it("rejects traversal or invalid local lesson media paths", () => {
+    expect(getLocalLessonMediaPath("https://example.com/a.mp3")).toBeNull();
+    expect(() =>
+      getLocalLessonMediaPath("/uploads/lessons/../secret.mp3"),
+    ).toThrow(/Invalid local lesson media path/);
+    expect(() =>
+      getLocalLessonMediaPath("/uploads/lessons/%2e%2e/secret.mp3"),
+    ).toThrow(/Invalid local lesson media path/);
   });
 });
