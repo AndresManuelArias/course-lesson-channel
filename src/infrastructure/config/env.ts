@@ -10,7 +10,7 @@
 
 import path from "node:path";
 
-import { getDataDir } from "@/infrastructure/paths";
+import { getBaileysAuthDir, getDataDir } from "@/infrastructure/paths";
 
 if (typeof window !== "undefined") {
   throw new Error(
@@ -210,9 +210,7 @@ export function readEnv(source: EnvSource = process.env): AppConfig {
   };
 
   const baileys: BaileysWhatsAppConfig = {
-    authDir: readString(source, "WHATSAPP_BAILEYS_AUTH_DIR", {
-      defaultValue: ".data/whatsapp-baileys-auth",
-    }),
+    authDir: getBaileysAuthDir(source as NodeJS.ProcessEnv),
   };
 
   if (provider === "meta") {

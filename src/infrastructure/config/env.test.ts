@@ -49,14 +49,14 @@ describe("readEnv (WhatsApp provider config swap)", () => {
     });
 
     expect(config.whatsapp.provider).toBe("baileys");
-    expect(config.whatsapp.baileys.authDir).toBe(".data/wa-auth-test");
+    expect(config.whatsapp.baileys.authDir).toBe(path.resolve(process.cwd(), ".data/wa-auth-test"));
   });
 
   it("uses default Baileys auth dir when WHATSAPP_PROVIDER=baileys and no dir is set", () => {
     const config = readEnv({ ...BASE_ENV, WHATSAPP_PROVIDER: "baileys" });
 
     expect(config.whatsapp.provider).toBe("baileys");
-    expect(config.whatsapp.baileys.authDir).toBe(".data/whatsapp-baileys-auth");
+    expect(config.whatsapp.baileys.authDir).toBe(path.resolve(process.cwd(), ".data/whatsapp-baileys-auth"));
   });
 
   it("fails clearly for an unsupported WHATSAPP_PROVIDER value", () => {
