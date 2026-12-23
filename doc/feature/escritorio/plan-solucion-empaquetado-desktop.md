@@ -16,7 +16,7 @@ Empaquetar la app actual (Next.js + Prisma/SQLite + Baileys + node-cron) como ap
 | F0. Descubrimiento | F0-T1 Inventario técnico real | Confirmar rutas/scripts/config actuales (Next standalone, Prisma/SQLite, Baileys, cron, uploads, env, scripts de empaquetado). | `arquitecto` + `backend` | Completado |
 | F0. Descubrimiento | F0-T2 Decisiones de producto/target | Definir cierre vs minimizar a bandeja, target Windows x64, y política de update/firma. | `arquitecto` | Aprobado |
 | F0. Descubrimiento | F0-T3 Riesgos nativos | Validar compatibilidad Prisma engine/Electron Node ABI y dependencias nativas (Baileys). | `backend` | Completado |
-| F1. Rutas persistentes (web-safe) | F1-T4 Módulo de rutas/config | Crear resolución central de rutas (`DATA_DIR`, DB, uploads, Baileys auth, logs) con defaults compatibles web. | `backend` | Pendiente |
+| F1. Rutas persistentes (web-safe) | F1-T4 Módulo de rutas/config | Crear resolución central de rutas (`DATA_DIR`, DB, uploads, Baileys auth, logs) con defaults compatibles web. | `backend` | Completado |
 | F1. Rutas persistentes (web-safe) | F1-T5 DB fuera de public/cwd | Ajustar Prisma/config para soportar DB en `userData` en desktop y mantener `file:./dev.db` en web/dev. | `backend` | Pendiente |
 | F1. Rutas persistentes (web-safe) | F1-T6 Uploads fuera de `public/` | Guardar uploads en directorio configurable y servirlos por endpoint seguro de lectura (evitar `public/uploads` en desktop). | `backend` | Pendiente |
 | F1. Rutas persistentes (web-safe) | F1-T7 Config env | Extender `env.ts`/`.env.example` para vars desktop opcionales (`PORT/HOST/APP_BASE_URL/DISABLE_INTERNAL_CRON`/dirs) sin romper web. | `backend` | Pendiente |
