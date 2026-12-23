@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { EnvValidationError, readEnv } from "./env";
@@ -83,5 +85,37 @@ describe("readEnv (WhatsApp provider config swap)", () => {
     expect(() => readEnv({ DATABASE_URL: "file:./test.db" })).toThrow(
       /CRON_SECRET/,
     );
+  });
+
+  it("defaults DATABASE_URL to desktop data dir when APP_DATA_DIR is set", () => {
+    const config = readEnv({
+      CRON_SECRET: "test-secret",
+      APP_DATA_DIR: "/tmp/course-data",
+    });
+
+    expect(config.db.url).toBe(
+      `file:${path.join(path.resolve("/tmp/course-data"), "database", "app.db")}`,
+    );
+  });
+
+  it("defaults DATABASE_URL to desktop data dir when DATA_DIR is set", () => {
+    const config = readEnv({
+      CRON_SECRET: "test-secret",
+      DATA_DIR: "/tmp/course-data-legacy",
+    });
+
+    expect(config.db.url).toBe(
+      `file:${path.join(path.resolve("/tmp/course-data-legacy"), "database", "app.db")}`,
+    );
+  });
+
+  it("keeps explicit DATABASE_URL over desktop data-dir default (web/dev unchanged)", () => {
+    const config = readEnv({
+      ...BASE_ENV,
+      DATABASE_URL: "file:./dev.db",
+      APP_DATA_DIR: "/tmp/course-data",
+    });
+
+    expect(config.db.url).toBe("file:./dev.db");
   });
 });

@@ -10,7 +10,7 @@ import {
 
 describe("infrastructure/paths", () => {
   it("defaults to cwd for web-safe behavior", () => {
-    const env = {} as NodeJS.ProcessEnv;
+    const env = {} as unknown as NodeJS.ProcessEnv;
     expect(getDataDir(env)).toBe(process.cwd());
     expect(getLessonsUploadsDir(env)).toBe(
       path.join(process.cwd(), "public", "uploads", "lessons"),
@@ -22,7 +22,7 @@ describe("infrastructure/paths", () => {
   });
 
   it("uses APP_DATA_DIR as base when provided (desktop)", () => {
-    const env = { APP_DATA_DIR: "/tmp/course-data" } as NodeJS.ProcessEnv;
+    const env = { APP_DATA_DIR: "/tmp/course-data" } as unknown as NodeJS.ProcessEnv;
     expect(getDataDir(env)).toBe(path.resolve("/tmp/course-data"));
     expect(getLessonsUploadsDir(env)).toBe(
       path.join(path.resolve("/tmp/course-data"), "public", "uploads", "lessons"),
@@ -39,7 +39,7 @@ describe("infrastructure/paths", () => {
       WHATSAPP_BAILEYS_AUTH_DIR: "/var/lib/baileys-auth",
       LOGS_DIR: "custom-logs",
       DATABASE_URL: "file:/tmp/course-data/app.db",
-    } as NodeJS.ProcessEnv;
+    } as unknown as NodeJS.ProcessEnv;
 
     const p = getAppPaths(env);
     expect(p.uploadsDir).toBe(path.resolve("/tmp/course-data", "custom-uploads"));

@@ -8,6 +8,10 @@
  * via NEXT_PUBLIC_* variables.
  */
 
+import path from "node:path";
+
+import { getDataDir } from "@/infrastructure/paths";
+
 if (typeof window !== "undefined") {
   throw new Error(
     "@/infrastructure/config/env is server-only and must not be imported in the browser.",
@@ -109,6 +113,24 @@ export class EnvValidationError extends Error {
   }
 }
 
+function readDatabaseUrl(source: EnvSource): string {
+  const configured = readString(source, "DATABASE_URL");
+  if (configured !== "") return configured;
+
+  // Desktop mode: APP_DATA_DIR/DATA_DIR indicates a managed user-data directory.
+  // Default to a local SQLite DB under that directory so Electron can boot
+  // without requiring a preconfigured DATABASE_URL. Web/dev still requires
+  // DATABASE_URL when no data dir override is set.
+  const hasDataDirOverride =
+    readString(source, "APP_DATA_DIR") !== "" || readString(source, "DATA_DIR") !== "";
+  if (hasDataDirOverride) {
+    const dataDir = getDataDir(source as NodeJS.ProcessEnv);
+    return `file:${path.join(dataDir, "database", "app.db")}`;
+  }
+
+  throw new EnvValidationError("Missing required environment variable: DATABASE_URL");
+}
+
 /**
  * Reads and validates environment variables into a typed config object.
  * Pure function: does not mutate process.env and is safe to call in tests.
@@ -119,7 +141,7 @@ export function readEnv(source: EnvSource = process.env): AppConfig {
     readString(source, "WHATSAPP_PROVIDER", { defaultValue: "local" }),
   );
 
-  const databaseUrl = requireString(source, "DATABASE_URL");
+  const databaseUrl = readDatabaseUrl(source);
   const cronSecret = requireString(source, "CRON_SECRET");
 
   const meta: MetaWhatsAppConfig = {
