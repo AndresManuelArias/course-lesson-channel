@@ -215,7 +215,8 @@ export async function POST(request: Request): Promise<Response> {
     // Meta-shaped webhooks follow the Meta verification path above.
     if (!metaShape) {
       const isLocalProvider = container.config.whatsapp.provider === "local";
-      if (!isLocalProvider) {
+      const isDesktopMode = container.config.runtime?.desktopMode === true;
+      if (!isLocalProvider && !isDesktopMode) {
         const providedSecret = extractProvidedSecret(request);
         const expectedSecret = container.config.cron.secret;
         if (
@@ -226,7 +227,7 @@ export async function POST(request: Request): Promise<Response> {
           return Response.json(
             {
               error:
-                "Unauthorized. Local webhook payloads require WHATSAPP_PROVIDER=local or a valid shared secret.",
+                "Unauthorized. Local webhook payloads require WHATSAPP_PROVIDER=local, desktop local mode, or a valid shared secret.",
             },
             { status: 401 },
           );

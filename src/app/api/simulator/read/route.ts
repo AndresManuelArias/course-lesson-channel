@@ -90,14 +90,15 @@ export async function POST(request: Request): Promise<Response> {
     const container = getContainer();
 
     const isLocalProvider = container.config.whatsapp.provider === "local";
-    if (!isLocalProvider) {
+    const isDesktopMode = container.config.runtime?.desktopMode === true;
+    if (!isLocalProvider && !isDesktopMode) {
       const providedSecret = extractProvidedSecret(request);
       const expectedSecret = container.config.cron.secret;
       if (!providedSecret || !safeEqualSecret(providedSecret, expectedSecret)) {
         return Response.json(
           {
             error:
-              "Unauthorized. Simulator endpoint requires WHATSAPP_PROVIDER=local or a valid simulator secret.",
+              "Unauthorized. Simulator endpoint requires WHATSAPP_PROVIDER=local, desktop local mode, or a valid simulator secret.",
           },
           { status: 401 },
         );
