@@ -38,7 +38,8 @@ function getServerEntry() {
   }
 
   // Dev/default: use Next standalone output from this repo.
-  return path.join(app.getAppPath(), ".next", "standalone", "server.js");
+  const appRoot = path.resolve(__dirname, "..");
+  return path.join(appRoot, ".next", "standalone", "server.js");
 }
 
 async function getFreePort(host) {
@@ -107,8 +108,9 @@ function runCommand(command, args, options) {
 }
 
 async function runMigrationsIfPossible(env, logFile) {
-  const schema = path.join(app.getAppPath(), "src", "db", "schema.prisma");
-  const prismaCli = path.join(app.getAppPath(), "node_modules", "prisma", "build", "index.js");
+  const appRoot = path.resolve(__dirname, "..");
+  const schema = path.join(appRoot, "src", "db", "schema.prisma");
+  const prismaCli = path.join(appRoot, "node_modules", "prisma", "build", "index.js");
   if (!fs.existsSync(schema) || !fs.existsSync(prismaCli)) {
     logLine(logFile, "Migraciones Prisma omitidas (schema/cli no encontrado en modo dev).");
     return;
@@ -118,7 +120,7 @@ async function runMigrationsIfPossible(env, logFile) {
   const dbUrl = env.DATABASE_URL || `file:${path.join(env.APP_DATA_DIR, "database", "app.db")}`;
   logLine(logFile, `Ejecutando migraciones Prisma (${dbUrl})`);
   const result = await runCommand(process.execPath, [prismaCli, "migrate", "deploy", `--schema=${schema}`], {
-    cwd: app.getAppPath(),
+    cwd: appRoot,
     env: { ...env, DATABASE_URL: dbUrl, ELECTRON_RUN_AS_NODE: "1" },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
@@ -146,6 +148,7 @@ async function startNextServer(logFile) {
   const dataDir = process.env.APP_DATA_DIR?.trim() || app.getPath("userData");
   fs.mkdirSync(dataDir, { recursive: true });
 
+  const defaultDbUrl = `file:${path.join(dataDir, "database", "app.db")}`;
   const env = {
     ...process.env,
     NODE_ENV: "production",
@@ -155,13 +158,13 @@ async function startNextServer(logFile) {
     APP_BASE_URL: process.env.APP_BASE_URL?.trim() || `http://${host}:${port}`,
     APP_DATA_DIR: dataDir,
     // Desktop defaults (web-safe: only applied when launching desktop shell).
+    DATABASE_URL: process.env.DATABASE_URL?.trim() || defaultDbUrl,
     WHATSAPP_BAILEYS_AUTH_DIR:
       process.env.WHATSAPP_BAILEYS_AUTH_DIR?.trim() || path.join(dataDir, "whatsapp-auth"),
     UPLOADS_DIR: process.env.UPLOADS_DIR?.trim() || path.join(dataDir, "uploads"),
     LOGS_DIR: process.env.LOGS_DIR?.trim() || path.join(dataDir, "logs"),
     CRON_SECRET: process.env.CRON_SECRET?.trim() || "desktop-local-cron-secret",
     // Prisma/Next resolve relative paths from cwd; force standalone dir.
-    // DB default is handled by app code when APP_DATA_DIR is set.
     ELECTRON_RUN_AS_NODE: "1",
   };
 

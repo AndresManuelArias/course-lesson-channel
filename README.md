@@ -225,3 +225,46 @@ node server.js
 - `public/uploads/` debe existir y ser escribible.
 - Configurar `APP_BASE_URL` (ej. `http://127.0.0.1:3000`) y `CRON_SECRET`.
 - No incluir `.env` real ni la carpeta de sesión Baileys en paquetes compartidos.
+
+## Desktop (Electron, Linux dev/prueba)
+
+> Estado: bootstrap en desarrollo (F2). Permite validar el arranque desktop en Linux antes del empaquetado Windows.
+
+### Requisitos
+
+- Node.js 20+
+- Dependencias instaladas (`npm install`)
+- Electron instalado (devDependency). Si falta el binario: `node node_modules/electron/install.js`
+
+### Arranque
+
+```bash
+npm run desktop:dev
+```
+
+`desktop:dev` hace:
+1. `npm run desktop:prepare` (build Next standalone si falta y copia `.next/static` + `public` al standalone)
+2. Lanza Electron (`desktop/main.mjs`)
+
+### Qué hace el runtime desktop
+
+- Arranca Next standalone local en `127.0.0.1` con puerto dinámico.
+- Usa `APP_DATA_DIR` (por defecto `userData` de Electron) para datos persistentes.
+- Crea/usa DB SQLite en `<userData>/database/app.db` y ejecuta `prisma migrate deploy` (modo dev, cuando existe Prisma CLI en el repo).
+- Define por defecto rutas desktop: `uploads/`, `whatsapp-auth/`, `logs/`.
+- Pasa `CRON_SECRET` local por defecto si no está definido (solo runtime desktop).
+
+### Logs y datos (dev)
+
+- Logs: `<userData>/logs/desktop-main.log`
+- DB: `<userData>/database/app.db`
+- Sesión Baileys: `<userData>/whatsapp-auth/`
+- Uploads: `<userData>/uploads/lessons/`
+
+En Linux (dev) `userData` de Electron suele ser `~/.config/Electron` salvo que se configure `productName/appId` de empaquetado.
+
+### Notas
+
+- `desktop:dev` requiere un build standalone válido (`.next/standalone`).
+- Para pruebas manuales del flujo web normal sigue disponible `npm run dev`.
+- Empaquetado Windows/Linux instalable (electron-builder, NSIS/AppImage) está pendiente (F5).

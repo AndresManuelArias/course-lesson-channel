@@ -52,3 +52,11 @@ next-env.d.ts
 *.db-wal
 *.db-shm
 /dist
+
+# desktop/electron packaging
+/dist-electron
+/out
+*.AppImage
+*.deb
+*.exe
+*.blockmap

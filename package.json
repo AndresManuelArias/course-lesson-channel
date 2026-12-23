@@ -39,6 +39,7 @@
     "@types/qrcode-terminal": "^0.12.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "electron": "^45.8.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "prisma": "^6.19.2",
