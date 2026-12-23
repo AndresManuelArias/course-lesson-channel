@@ -69,35 +69,90 @@ function recordAppliedMigration(db, name, checksum) {
   ).run(id, checksum, name);
 }
 
+function backupDatabaseIfExists(dbPath) {
+  if (!fs.existsSync(dbPath)) return null;
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const backupPath = `${dbPath}.bak-${stamp}`;
+  fs.copyFileSync(dbPath, backupPath);
+  // also keep/overwrite a stable latest backup for easy recovery
+  fs.copyFileSync(dbPath, `${dbPath}.bak`);
+  return backupPath;
+}
+
+function isSqliteLockedError(error) {
+  const msg = String(error?.message ?? error ?? "");
+  return msg.includes("SQLITE_BUSY") || msg.toLowerCase().includes("database is locked");
+}
+
+function isSqliteCorruptError(error) {
+  const msg = String(error?.message ?? error ?? "");
+  return msg.includes("SQLITE_CORRUPT") || msg.toLowerCase().includes("database disk image is malformed");
+}
+
 export function migrateSqliteDatabase({ databaseUrl, migrationsDir }) {
   const dbPath = dbPathFromUrl(databaseUrl);
   ensureDir(dbPath);
 
+  const existedBefore = fs.existsSync(dbPath);
   const migrations = listMigrationDirs(migrationsDir);
-  const db = new DatabaseSync(dbPath);
-  db.exec("PRAGMA foreign_keys = ON;");
-  ensureMigrationsTable(db);
-
-  const applied = [];
-  for (const name of migrations) {
-    const sql = readMigrationSql(migrationsDir, name);
-    const checksum = sha256(sql);
-    if (hasAppliedMigration(db, name)) continue;
-
-    db.exec("BEGIN IMMEDIATE;");
-    try {
-      db.exec(sql);
-      recordAppliedMigration(db, name, checksum);
-      db.exec("COMMIT;");
-      applied.push(name);
-    } catch (error) {
-      try { db.exec("ROLLBACK;"); } catch {}
-      throw error;
+  let db;
+  try {
+    db = new DatabaseSync(dbPath);
+  } catch (error) {
+    if (isSqliteCorruptError(error)) {
+      throw new Error(`DB SQLite corrupta: ${dbPath}. Restaura desde backup (.bak) o elimina el archivo dañado. Detalle: ${String(error?.message ?? error)}`);
     }
+    throw error;
   }
 
-  db.close();
-  return { dbPath, applied, total: migrations.length };
+  try {
+    db.exec("PRAGMA foreign_keys = ON;");
+    db.exec("PRAGMA busy_timeout = 5000;");
+    ensureMigrationsTable(db);
+  } catch (error) {
+    try { db.close(); } catch {}
+    throw error;
+  }
+
+  // Determine pending migrations (clean)
+  const pendingNames = [];
+  for (const name of migrations) {
+    const sql = readMigrationSql(migrationsDir, name);
+    if (!hasAppliedMigration(db, name)) pendingNames.push({ name, sql, checksum: sha256(sql) });
+  }
+
+  let backupPath = null;
+  if (pendingNames.length > 0 && existedBefore) {
+    backupPath = backupDatabaseIfExists(dbPath);
+  }
+
+  const applied = [];
+  try {
+    for (const m of pendingNames) {
+      db.exec("BEGIN IMMEDIATE;");
+      try {
+        db.exec(m.sql);
+        recordAppliedMigration(db, m.name, m.checksum);
+        db.exec("COMMIT;");
+        applied.push(m.name);
+      } catch (error) {
+        try { db.exec("ROLLBACK;"); } catch {}
+        throw error;
+      }
+    }
+  } catch (error) {
+    if (isSqliteLockedError(error)) {
+      throw new Error(`DB SQLite bloqueada: ${dbPath}. Cierra otra instancia de la app y reintenta. Detalle: ${String(error?.message ?? error)}`);
+    }
+    if (isSqliteCorruptError(error)) {
+      throw new Error(`DB SQLite corrupta durante migración: ${dbPath}. Backup: ${backupPath ?? `${dbPath}.bak`}. Detalle: ${String(error?.message ?? error)}`);
+    }
+    throw error;
+  } finally {
+    try { db.close(); } catch {}
+  }
+
+  return { dbPath, applied, total: migrations.length, backupPath };
 }
 
 function argValue(name) {

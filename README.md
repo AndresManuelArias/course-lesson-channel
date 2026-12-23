@@ -236,6 +236,14 @@ node server.js
 - Dependencias instaladas (`npm install`)
 - Electron instalado (devDependency). Si falta el binario: `node node_modules/electron/install.js`
 
+### construccion 
+```bash
+npm run build
+npm run desktop:prepare
+npm run desktop:dev
+```
+
+
 ### Arranque
 
 ```bash
