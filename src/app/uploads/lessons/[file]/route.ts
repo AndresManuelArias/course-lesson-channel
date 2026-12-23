@@ -1,4 +1,4 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -69,13 +69,23 @@ export function resolveLessonUploadPath(fileParam: string): string | null {
   // Disallow hidden dot-only tricks and ensure basename semantics.
   if (path.basename(fileName) !== fileName) return null;
 
-  const uploadsDir = path.resolve(getLessonsUploadsDir());
-  const fullPath = path.resolve(uploadsDir, fileName);
-  const uploadsPrefix = uploadsDir.endsWith(path.sep) ? uploadsDir : `${uploadsDir}${path.sep}`;
-  if (!fullPath.startsWith(uploadsPrefix)) {
-    return null;
+  const candidates = [
+    path.resolve(getLessonsUploadsDir()),
+    path.resolve(process.cwd(), "public", "uploads", "lessons"),
+  ];
+
+  for (const uploadsDir of candidates) {
+    const fullPath = path.resolve(uploadsDir, fileName);
+    const uploadsPrefix = uploadsDir.endsWith(path.sep) ? uploadsDir : `${uploadsDir}${path.sep}`;
+    if (!fullPath.startsWith(uploadsPrefix)) {
+      return null;
+    }
+    // Prefer existing file; keep first candidate as default.
+    if (existsSync(fullPath)) return fullPath;
   }
-  return fullPath;
+
+  const fallbackDir = path.resolve(getLessonsUploadsDir());
+  return path.resolve(fallbackDir, fileName);
 }
 
 type RouteContext = {

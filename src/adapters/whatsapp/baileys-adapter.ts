@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import makeWASocket, {
@@ -486,12 +487,23 @@ export function getLocalLessonMediaPath(mediaUrl: string): string | null {
     return null;
   }
 
-  const uploadsDir = resolve(getLessonsUploadsDir());
-  const mediaPath = resolve(uploadsDir, match[1]);
-  if (!mediaPath.startsWith(`${uploadsDir}${sep}`)) {
-    throw new Error("Invalid local lesson media path.");
+  const fileName = match[1];
+  const candidates = [
+    resolve(getLessonsUploadsDir()),
+    resolve(process.cwd(), "public", "uploads", "lessons"),
+  ];
+
+  for (const uploadsDir of candidates) {
+    const mediaPath = resolve(uploadsDir, fileName);
+    if (!mediaPath.startsWith(`${uploadsDir}${sep}`)) {
+      throw new Error("Invalid local lesson media path.");
+    }
+    if (existsSync(mediaPath)) return mediaPath;
   }
-  return mediaPath;
+
+  // Default to configured dir (best error context for missing-file case).
+  const preferredDir = resolve(getLessonsUploadsDir());
+  return resolve(preferredDir, fileName);
 }
 
 function getDisconnectStatusCode(error: unknown): number | undefined {
