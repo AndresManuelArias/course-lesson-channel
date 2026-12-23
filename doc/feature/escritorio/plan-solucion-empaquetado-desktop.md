@@ -21,7 +21,7 @@ Empaquetar la app actual (Next.js + Prisma/SQLite + Baileys + node-cron) como ap
 | F1. Rutas persistentes (web-safe) | F1-T6 Uploads fuera de `public/` | Guardar uploads en directorio configurable y servirlos por endpoint seguro de lectura (evitar `public/uploads` en desktop). | `backend` | Completado |
 | F1. Rutas persistentes (web-safe) | F1-T7 Config env | Extender `env.ts`/`.env.example` para vars desktop opcionales (`PORT/HOST/APP_BASE_URL/DISABLE_INTERNAL_CRON`/dirs) sin romper web. | `backend` | Completado |
 | F2. Bootstrap Electron | F2-T8 Estructura desktop | Crear carpeta `desktop/` (main/preload/config) aislada del código web. | `backend` | Completado |
-| F2. Bootstrap Electron | F2-T9 Main process | Implementar ventana, single-instance, arranque de `server.js` standalone en `127.0.0.1`, healthcheck y carga de URL local. | `backend` | Pendiente |
+| F2. Bootstrap Electron | F2-T9 Main process | Implementar ventana, single-instance, arranque de `server.js` standalone en `127.0.0.1`, healthcheck y carga de URL local. | `backend` | Completado (código, pendiente prueba con Electron) |
 | F2. Bootstrap Electron | F2-T10 Preload seguro | Exponer API mínima con `contextIsolation:true`, `nodeIntegration:false`, sandbox; sin fs/ipc crudo al renderer. | `backend` | Pendiente |
 | F2. Bootstrap Electron | F2-T11 Cierre ordenado | Manejar quit/suspensión: detener server child, cerrar Baileys/conexiones y liberar recursos. | `backend` | Pendiente |
 | F3. Datos y migraciones | F3-T12 Migraciones en arranque | Ejecutar migraciones Prisma de forma segura al iniciar desktop contra DB en `userData`. | `backend` | Pendiente |
