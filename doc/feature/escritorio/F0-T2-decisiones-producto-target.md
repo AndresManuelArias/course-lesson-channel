@@ -65,3 +65,7 @@ El scheduler de lecciones corre dentro del proceso Next (`node-cron` cada minuto
 2. Target: **Windows 10/11 x64, NSIS**.
 3. Update: **manual MVP**.
 4. Firma: **sin firma para pruebas internas; firma para distribución real**.
+
+## 6) Aprobación
+- Aprobación del usuario: **2026-12-23** (“apruebo la solucion…”).
+- Condición de trabajo: se permiten ajustes durante la implementación según hallazgos técnicos, priorizando que el usuario pueda ejecutar el programa.
