@@ -1,0 +1,51 @@
+# Plan de solución — Empaquetado desktop (Course Lesson Channel)
+
+## Objetivo
+Empaquetar la app actual (Next.js + Prisma/SQLite + Baileys + node-cron) como aplicación de escritorio Windows instalable (`.exe`), sin que el usuario final instale Node/npm/Prisma/SQLite. La versión web se mantiene funcional.
+
+## Estrategia recomendada
+- **Electron + Next.js standalone** (reusar web/API completa; no reescribir).
+- Main Electron arranca `server.js` (standalone) en `127.0.0.1` con puerto dinámico, healthcheck, single-instance y cierre ordenado.
+- Datos persistentes fuera del paquete en `userData` (`database/`, `whatsapp-auth/`, `uploads/`, `logs/`).
+- Validación cruzada: compilar/probar paquete Linux primero para predecir fallos comunes antes del build Windows.
+
+## Tabla de fases y tareas
+
+| Fase | Tarea | Qué se debe hacer | Agente involucrado |
+|---|---|---|---|
+| F0. Descubrimiento | F0-T1 Inventario técnico real | Confirmar rutas/scripts/config actuales (Next standalone, Prisma/SQLite, Baileys, cron, uploads, env, scripts de empaquetado). | `arquitecto` + `backend` |
+| F0. Descubrimiento | F0-T2 Decisiones de producto/target | Definir cierre vs minimizar a bandeja, target Windows x64, y política de update/firma. | `arquitecto` |
+| F0. Descubrimiento | F0-T3 Riesgos nativos | Validar compatibilidad Prisma engine/Electron Node ABI y dependencias nativas (Baileys). | `backend` |
+| F1. Rutas persistentes (web-safe) | F1-T4 Módulo de rutas/config | Crear resolución central de rutas (`DATA_DIR`, DB, uploads, Baileys auth, logs) con defaults compatibles web. | `backend` |
+| F1. Rutas persistentes (web-safe) | F1-T5 DB fuera de public/cwd | Ajustar Prisma/config para soportar DB en `userData` en desktop y mantener `file:./dev.db` en web/dev. | `backend` |
+| F1. Rutas persistentes (web-safe) | F1-T6 Uploads fuera de `public/` | Guardar uploads en directorio configurable y servirlos por endpoint seguro de lectura (evitar `public/uploads` en desktop). | `backend` |
+| F1. Rutas persistentes (web-safe) | F1-T7 Config env | Extender `env.ts`/`.env.example` para vars desktop opcionales (`PORT/HOST/APP_BASE_URL/DISABLE_INTERNAL_CRON`/dirs) sin romper web. | `backend` |
+| F2. Bootstrap Electron | F2-T8 Estructura desktop | Crear carpeta `desktop/` (main/preload/config) aislada del código web. | `backend` |
+| F2. Bootstrap Electron | F2-T9 Main process | Implementar ventana, single-instance, arranque de `server.js` standalone en `127.0.0.1`, healthcheck y carga de URL local. | `backend` |
+| F2. Bootstrap Electron | F2-T10 Preload seguro | Exponer API mínima con `contextIsolation:true`, `nodeIntegration:false`, sandbox; sin fs/ipc crudo al renderer. | `backend` |
+| F2. Bootstrap Electron | F2-T11 Cierre ordenado | Manejar quit/suspensión: detener server child, cerrar Baileys/conexiones y liberar recursos. | `backend` |
+| F3. Datos y migraciones | F3-T12 Migraciones en arranque | Ejecutar migraciones Prisma de forma segura al iniciar desktop contra DB en `userData`. | `backend` |
+| F3. Persistencia | F3-T13 Backup/recuperación | Crear backup básico de DB antes de migrar y manejo de errores de DB ausente/bloqueada/corrupta. | `backend` |
+| F4. Scheduler y Baileys | F4-T14 Scheduler desktop-safe | Asegurar que scheduler use puerto real/base URL local, no duplique ticks y respete modo web/desktop. | `backend` |
+| F4. Scheduler y Baileys | F4-T15 Baileys en userData | Configurar auth dir en `userData`, reconexión/cierre limpio y evitar sesiones duplicadas. | `backend` |
+| F4. Scheduler y Baileys | F4-T16 Endpoints locales protegidos | Revisar protección de cron/simulator/baileys endpoints en modo desktop local (token local/origen). | `backend` + `revisor` |
+| F5. Empaquetado | F5-T17 Scripts de build desktop | Agregar scripts `desktop:prepare/dev/build` y reutilizar preparación de standalone (`static/public`). | `backend` |
+| F5. Empaquetado | F5-T18 Config electron-builder | Configurar electron-builder (NSIS Windows + Linux AppImage/deb) incluyendo standalone, Prisma engines, schema/migrations, assets. | `backend` |
+| F5. Empaquetado | F5-T19 Build Linux (predictivo) | Generar paquete Linux y ejecutar smoke test para predecir fallos comunes antes de Windows. | `backend` |
+| F6. QA | F6-T20 Smoke test Linux | Validar en Linux: arranque, DB/uploads persistentes, QR Baileys, envío, cron catch-up, reinicio. | `backend` + `revisor` |
+| F6. QA | F6-T21 Build Windows | Generar instalador NSIS en Windows/CI Windows con binarios Prisma correctos. | `backend` |
+| F6. QA | F6-T22 QA Windows limpio | Probar en VM Windows sin Node/npm/SQLite: instalar, usar, persistir, reiniciar, desinstalar. | `revisor` |
+| F7. Documentación | F7-T23 Runbook desktop | Documentar comandos, variables, rutas `userData`, troubleshooting y diferencias web vs desktop. | `backend` |
+| F7. Documentación | F7-T24 Revisión final | Revisar seguridad, no-regresión web y criterios de aceptación. | `revisor` |
+
+## Validación cruzada en Linux (predictiva)
+- **Predice bien:** arranque Electron+standalone, healthcheck, rutas de datos, migraciones SQLite, uploads, scheduler, Baileys, UI/APIs, integridad del paquete.
+- **No garantiza:** engine Prisma Windows, instalador NSIS, rutas/permisos Windows, SmartScreen/firma, nativos/ABI Windows.
+- **Criterio:** solo pasar a build/QA Windows si el paquete Linux pasa smoke test completo.
+
+## Criterios de aceptación
+- Usuario instala `.exe` y usa la app sin Node/npm/SQLite/Prisma CLI.
+- Web mantiene scripts y funcionamiento actual.
+- Datos (DB/uploads/auth) persisten fuera del paquete.
+- Scheduler/Baileys funcionan con ciclo de vida controlado.
+- Server local solo en `127.0.0.1`; renderer aislado.
