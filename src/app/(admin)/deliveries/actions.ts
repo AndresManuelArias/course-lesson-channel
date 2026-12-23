@@ -103,3 +103,29 @@ export async function sendAndCompleteDeliveryAction(
     return { status: "error", message: toUserErrorMessage(error, "No se pudo enviar/completar la entrega.") };
   }
 }
+
+export type CatchUpState = {
+  status: "idle" | "success" | "error";
+  message: string;
+};
+
+export async function runCatchUpDeliveriesAction(
+  _prevState: CatchUpState,
+  _formData: FormData,
+): Promise<CatchUpState> {
+  void _prevState;
+  void _formData;
+  try {
+    const result = await getContainer().useCases.runDailyLessonsCron.execute({
+      dueNow: true,
+      catchUp: true,
+    });
+    revalidatePath("/deliveries");
+    return {
+      status: "success",
+      message: `Catch-up ejecutado: procesadas ${result.processed}, enviadas ${result.sent}, omitidas ${result.skipped}, completadas ${result.completed}, fallidas ${result.failed}.`,
+    };
+  } catch (error) {
+    return { status: "error", message: toUserErrorMessage(error, "No se pudo ejecutar el catch-up.") };
+  }
+}

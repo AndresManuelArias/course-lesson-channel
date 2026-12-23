@@ -5,8 +5,10 @@ import { useFormStatus } from "react-dom";
 import {
   enrollUserAction,
   unenrollUserAction,
+  sendPendingLessonAction,
   type EnrollFormState,
   type UnenrollFormState,
+  type SendPendingLessonState,
 } from "./actions";
 import { playUiSound } from "../sound-ui";
 
@@ -24,10 +26,12 @@ export type ManagedEnrollment = {
   status: "ACTIVE" | "COMPLETED";
   current_order_index: number;
   last_sent_at_label: string;
+  can_send_pending: boolean;
 };
 
 const enrollInitial: EnrollFormState = { status: "idle", message: "" };
 const unenrollInitial: UnenrollFormState = { status: "idle", message: "" };
+const sendInitial: SendPendingLessonState = { status: "idle", message: "" };
 
 function AddSubmit({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
@@ -54,6 +58,38 @@ function RemoveSubmit() {
     >
       {pending ? "Quitando..." : "Quitar"}
     </button>
+  );
+}
+
+function SendPendingButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className="btn btn-secondary btn-sm" disabled={pending}>
+      {pending ? "Enviando..." : "Enviar lección pendiente"}
+    </button>
+  );
+}
+
+function SendPendingForm({ enrollmentId }: { enrollmentId: string }) {
+  const [state, formAction] = useActionState<SendPendingLessonState, FormData>(
+    async (prev, formData) => {
+      const result = await sendPendingLessonAction(prev, formData);
+      playUiSound(result.status === "success" ? "success" : "error");
+      return result;
+    },
+    sendInitial,
+  );
+
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="enrollmentId" value={enrollmentId} />
+      <SendPendingButton />
+      {state.status !== "idle" && (
+        <p className={`inline-feedback ${state.status === "error" ? "inline-error" : "inline-success"}`} role={state.status === "error" ? "alert" : "status"}>
+          {state.message}
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -182,23 +218,28 @@ function EnrollmentRow({
           </div>
         </div>
 
-        <form
-          action={formAction}
-          className="inline-form"
-          onSubmit={(e) => {
-            if (
-              !window.confirm(
-                `¿Quitar el curso "${enrollment.course_title}" de este usuario? Se eliminará su inscripción.`,
-              )
-            ) {
-              e.preventDefault();
-            }
-          }}
-        >
-          <input type="hidden" name="enrollment_id" value={enrollment.id} />
-          <input type="hidden" name="user_id" value={userId} />
-          <RemoveSubmit />
-        </form>
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
+          {enrollment.can_send_pending ? (
+            <SendPendingForm enrollmentId={enrollment.id} />
+          ) : null}
+          <form
+            action={formAction}
+            className="inline-form"
+            onSubmit={(e) => {
+              if (
+                !window.confirm(
+                  `¿Quitar el curso "${enrollment.course_title}" de este usuario? Se eliminará su inscripción.`,
+                )
+              ) {
+                e.preventDefault();
+              }
+            }}
+          >
+            <input type="hidden" name="enrollment_id" value={enrollment.id} />
+            <input type="hidden" name="user_id" value={userId} />
+            <RemoveSubmit />
+          </form>
+        </div>
       </div>
 
       {state.status === "error" && (

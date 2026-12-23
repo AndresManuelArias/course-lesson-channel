@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getContainer } from "@/infrastructure/container";
 import { MarkReadButton } from "./mark-read-button";
 import { SendAndCompleteButton } from "./send-and-complete-button";
+import { CatchUpButton } from "./catch-up-button";
 
 export const metadata = {
   title: "Entregas | Holy Course Bible",
@@ -621,6 +622,12 @@ export default function DeliveriesPage({
           </Link>
         </div>
 
+        <div style={{ marginBottom: 12 }}>
+          <CatchUpButton />
+          <p className="simulator-step-text" style={{ marginTop: 8 }}>
+            Envía lecciones pendientes cuando ya pasó la hora configurada (catch-up).
+          </p>
+        </div>
         {simulatorEnabled ? (
           <>
             <ol className="simulator-steps">

@@ -162,3 +162,52 @@ export async function unenrollUserAction(
     };
   }
 }
+
+export type SendPendingLessonState = {
+  status: "idle" | "success" | "error";
+  message: string;
+};
+
+export async function sendPendingLessonAction(
+  _prevState: SendPendingLessonState,
+  formData: FormData,
+): Promise<SendPendingLessonState> {
+  void _prevState;
+  const enrollmentId = readString(formData, "enrollmentId");
+  if (!enrollmentId) {
+    return { status: "error", message: "Falta el identificador de la inscripción." };
+  }
+
+  try {
+    const result = await getContainer().useCases.runDailyLessonsCron.execute({
+      dueNow: true,
+      catchUp: true,
+      onlyEnrollmentId: enrollmentId,
+    });
+    revalidatePath("/users");
+    revalidatePath("/deliveries");
+
+    const item = result.results[0];
+    if (result.sent > 0) {
+      return { status: "success", message: "Lección enviada correctamente." };
+    }
+    if (result.completed > 0) {
+      return { status: "success", message: "No había lección pendiente: inscripción completada." };
+    }
+    if (item?.outcome === "SKIPPED_READ_GATE") {
+      return { status: "error", message: "No se puede enviar: la lección anterior aún no fue leída." };
+    }
+    if (item?.outcome === "SKIPPED_NOT_DUE") {
+      return { status: "error", message: "Aún no llega la hora de envío configurada para hoy." };
+    }
+    if (item?.outcome === "SKIPPED_ALREADY_SENT" || item?.outcome === "SKIPPED_IN_FLIGHT") {
+      return { status: "success", message: "La lección de hoy ya fue enviada o está en proceso." };
+    }
+    return {
+      status: "error",
+      message: item ? `No se envió: ${item.outcome}` : "No se encontró una lección pendiente para enviar.",
+    };
+  } catch (error) {
+    return { status: "error", message: toUserErrorMessage(error, "No se pudo enviar la lección pendiente.") };
+  }
+}

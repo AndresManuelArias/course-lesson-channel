@@ -81,7 +81,7 @@ describe("GET/POST /api/cron/daily-lessons", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(executeMock).toHaveBeenCalledWith({ scheduledForDate: "2026-12-21", dueNow: false });
+    expect(executeMock).toHaveBeenCalledWith({ scheduledForDate: "2026-12-21", dueNow: false, catchUp: false });
     await expect(res.json()).resolves.toMatchObject({
       scheduledForDate: "2026-12-21",
       processed: 1,
@@ -104,7 +104,7 @@ describe("GET/POST /api/cron/daily-lessons", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(executeMock).toHaveBeenCalledWith({ scheduledForDate: "2026-12-21", dueNow: false });
+    expect(executeMock).toHaveBeenCalledWith({ scheduledForDate: "2026-12-21", dueNow: false, catchUp: false });
   });
 
   it("accepts scheduledForDate in POST JSON body", async () => {
@@ -122,7 +122,7 @@ describe("GET/POST /api/cron/daily-lessons", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(executeMock).toHaveBeenCalledWith({ scheduledForDate: "2026-12-25", dueNow: false });
+    expect(executeMock).toHaveBeenCalledWith({ scheduledForDate: "2026-12-25", dueNow: false, catchUp: false });
   });
 
   it("returns 400 for POST JSON body with missing/malformed date shape", async () => {

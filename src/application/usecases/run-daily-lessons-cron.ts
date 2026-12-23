@@ -39,6 +39,11 @@ export interface RunDailyLessonsCronInput {
    * current local HH:mm in the user's timezone (minute precision).
    */
   dueNow?: boolean;
+  /**
+   * When true (with dueNow), also process enrollments whose local send time has already passed
+   * today but the lesson has not been sent (catch-up).
+   */
+  catchUp?: boolean;
   /** Optional: process only this enrollment. */
   onlyEnrollmentId?: string;
 }
@@ -109,6 +114,7 @@ export class RunDailyLessonsCronUseCase
   ): Promise<RunDailyLessonsCronResult> {
     const now = this.clock.now();
     const dueNow = input.dueNow === true;
+    const catchUp = input.catchUp === true;
     if (!dueNow && !input.scheduledForDate) {
       throw new Error("scheduledForDate is required when dueNow is false");
     }
@@ -140,7 +146,7 @@ export class RunDailyLessonsCronUseCase
       let scheduledForDate = input.scheduledForDate;
 
       if (dueNow) {
-        const due = await this.resolveDueNow(enrollment, now);
+        const due = await this.resolveDueNow(enrollment, now, catchUp);
         if (!due.due) {
           // Only count/report non-due items when explicitly targeted; otherwise stay quiet.
           if (input.onlyEnrollmentId) {
@@ -225,6 +231,7 @@ export class RunDailyLessonsCronUseCase
   private async resolveDueNow(
     enrollment: Enrollment,
     now: Date,
+    catchUp: boolean,
   ): Promise<
     | { due: true; scheduledForDate: ScheduledDate }
     | {
@@ -265,7 +272,9 @@ export class RunDailyLessonsCronUseCase
     }
 
     const local = getLocalDateTimeParts(now, user.timezone);
-    if (local.time !== course.send_time_local) {
+    const isDueNow = local.time === course.send_time_local;
+    const isPastDue = catchUp && local.time >= course.send_time_local;
+    if (!isDueNow && !isPastDue) {
       return { due: false, outcome: "SKIPPED_NOT_DUE", scheduledForDate: local.date };
     }
 

@@ -29,7 +29,7 @@ async function runDueNowTick(): Promise<void> {
         "content-type": "application/json",
         authorization: `Bearer ${secret}`,
       },
-      body: JSON.stringify({ dueNow: true }),
+      body: JSON.stringify({ dueNow: true, catchUp: true }),
       cache: "no-store",
     });
 

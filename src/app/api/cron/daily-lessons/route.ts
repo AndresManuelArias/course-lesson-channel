@@ -45,6 +45,7 @@ function extractProvidedSecret(request: Request): string | null {
 type CronRequestInput = {
   scheduledForDate?: string;
   dueNow?: boolean;
+  catchUp?: boolean;
   invalid?: string;
 };
 
@@ -54,16 +55,18 @@ async function readCronInput(request: Request): Promise<CronRequestInput> {
     url.searchParams.get("date") ?? url.searchParams.get("scheduledForDate");
   const dueNowQuery = url.searchParams.get("dueNow");
   const dueNow = dueNowQuery === "true" || dueNowQuery === "1";
+  const catchUpQuery = url.searchParams.get("catchUp");
+  const catchUp = catchUpQuery === "true" || catchUpQuery === "1";
 
-  if (fromQuery !== null) return { scheduledForDate: fromQuery, dueNow };
+  if (fromQuery !== null) return { scheduledForDate: fromQuery, dueNow, catchUp };
 
-  if (request.method !== "POST") return { dueNow };
+  if (request.method !== "POST") return { dueNow, catchUp };
 
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("application/json")) return { dueNow };
 
   const rawBody = await request.text();
-  if (rawBody.trim() === "") return { dueNow };
+  if (rawBody.trim() === "") return { dueNow, catchUp };
 
   let body: unknown;
   try {
@@ -78,6 +81,7 @@ async function readCronInput(request: Request): Promise<CronRequestInput> {
 
   const record = body as Record<string, unknown>;
   const bodyDueNow = record.dueNow === true;
+  const bodyCatchUp = record.catchUp === true;
   const hasDateField =
     Object.prototype.hasOwnProperty.call(record, "scheduledForDate") ||
     Object.prototype.hasOwnProperty.call(record, "date");
@@ -94,6 +98,7 @@ async function readCronInput(request: Request): Promise<CronRequestInput> {
   return {
     scheduledForDate: typeof value === "string" ? value : undefined,
     dueNow: dueNow || bodyDueNow,
+    catchUp: catchUp || bodyCatchUp,
   };
 }
 
@@ -128,6 +133,7 @@ async function handle(request: Request): Promise<Response> {
     }
 
     const dueNow = input.dueNow === true;
+    const catchUp = input.catchUp === true;
     let scheduledForDate: string | undefined = input.scheduledForDate?.trim();
 
     if (!dueNow) {
@@ -154,11 +160,13 @@ async function handle(request: Request): Promise<Response> {
     console.info("[cron/daily-lessons] invoking daily lessons cron", {
       scheduledForDate: scheduledForDate ?? null,
       dueNow,
+      catchUp,
     });
 
     const result = await container.useCases.runDailyLessonsCron.execute({
       scheduledForDate,
       dueNow,
+      catchUp,
     });
 
     console.info("[cron/daily-lessons] completed", {

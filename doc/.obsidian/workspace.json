@@ -11,14 +11,10 @@
             "id": "8b1c97aac69763ff",
             "type": "leaf",
             "state": {
-              "type": "markdown",
-              "state": {
-                "file": "feature/plan-solucion.md",
-                "mode": "source",
-                "source": false
-              },
+              "type": "empty",
+              "state": {},
               "icon": "lucide-file",
-              "title": "plan-solucion"
+              "title": "New tab"
             }
           }
         ]

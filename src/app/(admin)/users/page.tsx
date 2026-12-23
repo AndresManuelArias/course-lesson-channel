@@ -43,12 +43,23 @@ type UserRow = {
 };
 
 async function UsersPanel() {
-  const { listUsers, listCourses, listEnrollments } = getContainer().useCases;
+  const { listUsers, listCourses, listEnrollments, listDeliveries, listLessonsByCourse } = getContainer().useCases;
   const [users, courses, enrollments] = await Promise.all([
     listUsers.execute({}),
     listCourses.execute({}),
     listEnrollments.execute({}),
   ]);
+  const deliveryLists = await Promise.all(
+    users.map((u) => listDeliveries.execute({ userId: u.id })),
+  );
+  const deliveries = deliveryLists.flat();
+
+  const lessonsByCourseId = new Map<string, Awaited<ReturnType<typeof listLessonsByCourse.execute>>>();
+  await Promise.all(
+    courses.map(async (course) => {
+      lessonsByCourseId.set(course.id, await listLessonsByCourse.execute({ courseId: course.id }));
+    }),
+  );
 
   const orderedUsers = [...users].sort(
     (a, b) => b.created_at.getTime() - a.created_at.getTime(),
@@ -94,6 +105,19 @@ async function UsersPanel() {
   for (const enrollment of enrollments) {
     const list = enrollmentsByUserId.get(enrollment.user_id) ?? [];
     const course = courseById.get(enrollment.course_id);
+    const courseLessons = lessonsByCourseId.get(enrollment.course_id) ?? [];
+    const targetLesson = courseLessons.find((l) => l.order_index === enrollment.current_order_index);
+    const targetDelivery = targetLesson
+      ? deliveries.find((d) => d.enrollment_id === enrollment.id && d.delivery.lesson_id === targetLesson.id)
+      : undefined;
+    const sentOrDelivered = targetDelivery?.delivery.status === "SENT" || targetDelivery?.delivery.status === "DELIVERED";
+    const viewed = !!targetDelivery?.delivery.viewed_at;
+    const canSendPending =
+      enrollment.status === "ACTIVE" &&
+      !!targetLesson &&
+      !viewed &&
+      !sentOrDelivered; // only when not yet sent; if sent-not-read use deliveries action
+
     list.push({
       id: enrollment.id,
       course_id: enrollment.course_id,
@@ -102,6 +126,7 @@ async function UsersPanel() {
       status: enrollment.status === "COMPLETED" ? "COMPLETED" : "ACTIVE",
       current_order_index: enrollment.current_order_index,
       last_sent_at_label: formatDateTime(enrollment.last_sent_at),
+      can_send_pending: canSendPending,
     });
     enrollmentsByUserId.set(enrollment.user_id, list);
   }
