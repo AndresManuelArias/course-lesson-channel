@@ -19,7 +19,7 @@ Empaquetar la app actual (Next.js + Prisma/SQLite + Baileys + node-cron) como ap
 | F1. Rutas persistentes (web-safe) | F1-T4 Módulo de rutas/config | Crear resolución central de rutas (`DATA_DIR`, DB, uploads, Baileys auth, logs) con defaults compatibles web. | `backend` | Completado |
 | F1. Rutas persistentes (web-safe) | F1-T5 DB fuera de public/cwd | Ajustar Prisma/config para soportar DB en `userData` en desktop y mantener `file:./dev.db` en web/dev. | `backend` | Completado |
 | F1. Rutas persistentes (web-safe) | F1-T6 Uploads fuera de `public/` | Guardar uploads en directorio configurable y servirlos por endpoint seguro de lectura (evitar `public/uploads` en desktop). | `backend` | Completado |
-| F1. Rutas persistentes (web-safe) | F1-T7 Config env | Extender `env.ts`/`.env.example` para vars desktop opcionales (`PORT/HOST/APP_BASE_URL/DISABLE_INTERNAL_CRON`/dirs) sin romper web. | `backend` | Pendiente |
+| F1. Rutas persistentes (web-safe) | F1-T7 Config env | Extender `env.ts`/`.env.example` para vars desktop opcionales (`PORT/HOST/APP_BASE_URL/DISABLE_INTERNAL_CRON`/dirs) sin romper web. | `backend` | Completado |
 | F2. Bootstrap Electron | F2-T8 Estructura desktop | Crear carpeta `desktop/` (main/preload/config) aislada del código web. | `backend` | Pendiente |
 | F2. Bootstrap Electron | F2-T9 Main process | Implementar ventana, single-instance, arranque de `server.js` standalone en `127.0.0.1`, healthcheck y carga de URL local. | `backend` | Pendiente |
 | F2. Bootstrap Electron | F2-T10 Preload seguro | Exponer API mínima con `contextIsolation:true`, `nodeIntegration:false`, sandbox; sin fs/ipc crudo al renderer. | `backend` | Pendiente |

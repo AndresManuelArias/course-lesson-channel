@@ -39,6 +39,17 @@ export type BaileysWhatsAppConfig = {
   authDir: string;
 };
 
+export type RuntimeConfig = {
+  /** Bind host for desktop/local runtime surfaces (informational; default 127.0.0.1). */
+  host: string;
+  /** Optional preferred port for local runtime. */
+  port: number | null;
+  /** Optional explicit base URL used by internal schedulers/callers. */
+  appBaseUrl: string | null;
+  /** When true, the in-process daily-lessons scheduler must not start. */
+  disableInternalCron: boolean;
+};
+
 export type AppConfig = {
   /** Current runtime mode. */
   nodeEnv: "development" | "test" | "production";
@@ -62,6 +73,8 @@ export type AppConfig = {
     /** Shared secret protecting the daily-lessons cron endpoint. */
     secret: string;
   };
+  /** Optional desktop/runtime settings (web-safe defaults). */
+  runtime: RuntimeConfig;
 };
 
 type EnvSource = Record<string, string | undefined>;
@@ -104,6 +117,46 @@ function parseNodeEnv(
     return value;
   }
   return "development";
+}
+
+function parseBoolean(value: string, name: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "") return false;
+  if (["1", "true", "yes", "on"].includes(normalized)) return true;
+  if (["0", "false", "no", "off"].includes(normalized)) return false;
+  throw new EnvValidationError(
+    `Invalid ${name} "${value}". Expected a boolean (true/false/1/0/yes/no/on/off).`,
+  );
+}
+
+function parseOptionalPort(value: string): number | null {
+  const normalized = value.trim();
+  if (normalized === "") return null;
+  if (!/^[0-9]+$/.test(normalized)) {
+    throw new EnvValidationError(
+      `Invalid PORT "${value}". Expected an integer between 1 and 65535.`,
+    );
+  }
+  const port = Number(normalized);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new EnvValidationError(
+      `Invalid PORT "${value}". Expected an integer between 1 and 65535.`,
+    );
+  }
+  return port;
+}
+
+function parseOptionalUrl(value: string, name: string): string | null {
+  const normalized = value.trim();
+  if (normalized === "") return null;
+  try {
+    // Validate as URL; normalize by removing a single trailing slash for stable base URL joins.
+    const parsed = new URL(normalized);
+    void parsed;
+    return normalized.endsWith("/") ? normalized.slice(0, -1) : normalized;
+  } catch {
+    throw new EnvValidationError(`Invalid ${name} "${value}". Expected a valid URL.`);
+  }
 }
 
 export class EnvValidationError extends Error {
@@ -176,11 +229,19 @@ export function readEnv(source: EnvSource = process.env): AppConfig {
     }
   }
 
+  const runtime: RuntimeConfig = {
+    host: readString(source, "HOST", { defaultValue: "127.0.0.1" }),
+    port: parseOptionalPort(readString(source, "PORT")),
+    appBaseUrl: parseOptionalUrl(readString(source, "APP_BASE_URL"), "APP_BASE_URL"),
+    disableInternalCron: parseBoolean(readString(source, "DISABLE_INTERNAL_CRON"), "DISABLE_INTERNAL_CRON"),
+  };
+
   const config: AppConfig = {
     nodeEnv,
     db: { url: databaseUrl },
     whatsapp: { provider, meta, baileys },
     cron: { secret: cronSecret },
+    runtime,
   };
 
   return deepFreeze(config);

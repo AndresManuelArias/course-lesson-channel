@@ -118,4 +118,66 @@ describe("readEnv (WhatsApp provider config swap)", () => {
 
     expect(config.db.url).toBe("file:./dev.db");
   });
+
+  it("exposes web-safe runtime defaults when optional desktop vars are unset", () => {
+    const config = readEnv({ ...BASE_ENV });
+
+    expect(config.runtime).toEqual({
+      host: "127.0.0.1",
+      port: null,
+      appBaseUrl: null,
+      disableInternalCron: false,
+    });
+  });
+
+  it("parses optional desktop/runtime vars", () => {
+    const config = readEnv({
+      ...BASE_ENV,
+      HOST: "0.0.0.0",
+      PORT: "4010",
+      APP_BASE_URL: "http://localhost:4010/",
+      DISABLE_INTERNAL_CRON: "true",
+    });
+
+    expect(config.runtime).toEqual({
+      host: "0.0.0.0",
+      port: 4010,
+      appBaseUrl: "http://localhost:4010",
+      disableInternalCron: true,
+    });
+  });
+
+  it("accepts falsey DISABLE_INTERNAL_CRON values and empty optional runtime vars", () => {
+    const config = readEnv({
+      ...BASE_ENV,
+      HOST: "",
+      PORT: "",
+      APP_BASE_URL: "",
+      DISABLE_INTERNAL_CRON: "0",
+    });
+
+    expect(config.runtime).toEqual({
+      host: "127.0.0.1",
+      port: null,
+      appBaseUrl: null,
+      disableInternalCron: false,
+    });
+  });
+
+  it("fails clearly for invalid PORT", () => {
+    expect(() => readEnv({ ...BASE_ENV, PORT: "abc" })).toThrow(EnvValidationError);
+    expect(() => readEnv({ ...BASE_ENV, PORT: "abc" })).toThrow(/Invalid PORT/);
+  });
+
+  it("fails clearly for invalid DISABLE_INTERNAL_CRON", () => {
+    expect(() => readEnv({ ...BASE_ENV, DISABLE_INTERNAL_CRON: "maybe" })).toThrow(
+      /Invalid DISABLE_INTERNAL_CRON/,
+    );
+  });
+
+  it("fails clearly for invalid APP_BASE_URL", () => {
+    expect(() => readEnv({ ...BASE_ENV, APP_BASE_URL: "not-a-url" })).toThrow(
+      /Invalid APP_BASE_URL/,
+    );
+  });
 });

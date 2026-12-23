@@ -6,11 +6,21 @@ type GlobalWithScheduler = typeof globalThis & {
   [GLOBAL_KEY]?: boolean;
 };
 
-function getBaseUrl(): string {
-  const explicit = process.env.APP_BASE_URL?.trim();
+export function isInternalCronDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const normalized = (env.DISABLE_INTERNAL_CRON ?? "").trim().toLowerCase();
+  return ["1", "true", "yes", "on"].includes(normalized);
+}
+
+export function getSchedulerBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const explicit = env.APP_BASE_URL?.trim();
   if (explicit) return explicit.replace(/\/$/, "");
-  const port = process.env.PORT?.trim() || "3000";
-  return `http://127.0.0.1:${port}`;
+  const host = env.HOST?.trim() || "127.0.0.1";
+  const port = env.PORT?.trim() || "3000";
+  return `http://${host}:${port}`;
+}
+
+function getBaseUrl(): string {
+  return getSchedulerBaseUrl(process.env);
 }
 
 async function runDueNowTick(): Promise<void> {
@@ -76,6 +86,13 @@ export function startDailyLessonsScheduler(): void {
   if (g[GLOBAL_KEY]) {
     return;
   }
+
+  if (isInternalCronDisabled(process.env)) {
+    g[GLOBAL_KEY] = true;
+    console.info("[cron-scheduler] disabled by DISABLE_INTERNAL_CRON");
+    return;
+  }
+
   g[GLOBAL_KEY] = true;
 
   if (process.env.NODE_ENV === "test") {
