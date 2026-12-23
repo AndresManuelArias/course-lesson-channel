@@ -51,6 +51,7 @@ export interface RunDailyLessonsCronInput {
 export type RunDailyLessonsCronOutcome =
   | "SENT"
   | "SKIPPED_ALREADY_SENT"
+  | "SKIPPED_ALREADY_SENT_TODAY"
   | "SKIPPED_IN_FLIGHT"
   | "SKIPPED_READ_GATE"
   | "SKIPPED_MISSING_USER"
@@ -347,6 +348,22 @@ export class RunDailyLessonsCronUseCase
       return {
         ...base,
         outcome: "SKIPPED_USER_NOT_ELIGIBLE",
+        lessonId: lesson.id,
+      };
+    }
+
+    // Rule: only one lesson can be sent per enrollment per scheduled day.
+    const todaysDeliveries = await this.deliveries.listByEnrollmentId(enrollment.id);
+    const alreadySentToday = todaysDeliveries.some(
+      (d) =>
+        d.scheduled_for_date === scheduledForDate &&
+        d.lesson_id !== lesson.id &&
+        (d.status === LessonDeliveryStatus.SENT || d.status === LessonDeliveryStatus.DELIVERED),
+    );
+    if (alreadySentToday) {
+      return {
+        ...base,
+        outcome: "SKIPPED_ALREADY_SENT_TODAY",
         lessonId: lesson.id,
       };
     }

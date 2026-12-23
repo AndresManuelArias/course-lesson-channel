@@ -203,6 +203,9 @@ export async function sendPendingLessonAction(
     if (item?.outcome === "SKIPPED_ALREADY_SENT" || item?.outcome === "SKIPPED_IN_FLIGHT") {
       return { status: "success", message: "La lección de hoy ya fue enviada o está en proceso." };
     }
+    if (item?.outcome === "SKIPPED_ALREADY_SENT_TODAY") {
+      return { status: "error", message: "Ya se envió una lección hoy para esta inscripción. Solo se permite 1 lección por día." };
+    }
     return {
       status: "error",
       message: item ? `No se envió: ${item.outcome}` : "No se encontró una lección pendiente para enviar.",
