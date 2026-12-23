@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { User } from "@/domain/entities";
 import type {
   CreateUserRecord,
+  UpdateUserRecord,
   UserRepositoryPort,
 } from "@/application/ports/out";
 
@@ -60,5 +61,36 @@ export class PrismaUserRepository implements UserRepositoryPort {
       },
     });
     return toDomain(row);
+  }
+
+  async update(id: string, record: UpdateUserRecord): Promise<User | null> {
+    try {
+      const row = await this.prisma.user.update({
+        where: { id },
+        data: {
+          name: record.name,
+          whatsapp_phone: record.whatsapp_phone,
+          timezone: record.timezone,
+          opted_in: record.opted_in,
+          is_active: record.is_active,
+        },
+      });
+      return toDomain(row);
+    } catch (error) {
+      const code = (error as { code?: string } | undefined)?.code;
+      if (code === "P2025") return null;
+      throw error;
+    }
+  }
+
+  async deleteById(id: string): Promise<boolean> {
+    try {
+      await this.prisma.user.delete({ where: { id } });
+      return true;
+    } catch (error) {
+      const code = (error as { code?: string } | undefined)?.code;
+      if (code === "P2025") return false;
+      throw error;
+    }
   }
 }

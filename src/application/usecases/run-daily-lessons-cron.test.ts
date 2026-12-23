@@ -146,6 +146,8 @@ function makeRepos(overrides?: {
     findByWhatsappPhone: vi.fn(),
     list: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
+    deleteById: vi.fn(),
     ...overrides?.users,
   };
 

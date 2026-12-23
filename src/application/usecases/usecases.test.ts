@@ -220,6 +220,8 @@ describe("application use cases (F1.6)", () => {
       findByWhatsappPhone: vi.fn().mockResolvedValue(makeUser()),
       list: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
+      deleteById: vi.fn(),
     };
 
     const uc = new RegisterUserUseCase(users, makeIds(), makeClock());
@@ -250,6 +252,8 @@ describe("application use cases (F1.6)", () => {
       findByWhatsappPhone: vi.fn(),
       list: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
+      deleteById: vi.fn(),
     };
     const courses: CourseRepositoryPort = {
       findById: vi.fn().mockResolvedValue(makeCourse()),
@@ -297,6 +301,8 @@ describe("application use cases (F1.6)", () => {
       findByWhatsappPhone: vi.fn(),
       list: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
+      deleteById: vi.fn(),
     };
     const courses: CourseRepositoryPort = {
       findById: vi.fn().mockResolvedValue(makeCourse()),

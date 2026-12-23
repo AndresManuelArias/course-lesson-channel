@@ -163,6 +163,16 @@ export async function unenrollUserAction(
   }
 }
 
+export type UpdateUserState = {
+  status: "idle" | "success" | "error";
+  message: string;
+};
+
+export type DeleteUserState = {
+  status: "idle" | "success" | "error";
+  message: string;
+};
+
 export type SendPendingLessonState = {
   status: "idle" | "success" | "error";
   message: string;
@@ -212,5 +222,71 @@ export async function sendPendingLessonAction(
     };
   } catch (error) {
     return { status: "error", message: toUserErrorMessage(error, "No se pudo enviar la lección pendiente.") };
+  }
+}
+
+
+export async function updateUserAction(
+  _prevState: UpdateUserState,
+  formData: FormData,
+): Promise<UpdateUserState> {
+  void _prevState;
+
+  const userId = readString(formData, "userId").trim();
+  const name = readString(formData, "name");
+  const whatsappPhone = readString(formData, "whatsapp_phone");
+  const timezone = readString(formData, "timezone");
+  const optedIn = formData.get("opted_in") === "on";
+  const status = readString(formData, "status").trim();
+  const isActive = status ? status === "active" : formData.get("is_active") === "on";
+
+  if (!userId) return { status: "error", message: "Falta el identificador del usuario." };
+  if (timezone.trim() && !isValidTimezone(timezone.trim())) {
+    return {
+      status: "error",
+      message: "Zona horaria inválida. Usa un identificador IANA, por ejemplo America/Bogota.",
+    };
+  }
+
+  try {
+    const user = await getContainer().useCases.updateUser.execute({
+      userId,
+      name,
+      whatsapp_phone: whatsappPhone,
+      timezone,
+      opted_in: optedIn,
+      is_active: isActive,
+    });
+
+    revalidatePath("/users");
+    revalidatePath("/deliveries");
+
+    return { status: "success", message: `Usuario "${user.name}" actualizado.` };
+  } catch (error) {
+    return {
+      status: "error",
+      message: toUserErrorMessage(error, "No se pudo actualizar el usuario. Revisa los datos e intenta de nuevo."),
+    };
+  }
+}
+
+export async function deleteUserAction(
+  _prevState: DeleteUserState,
+  formData: FormData,
+): Promise<DeleteUserState> {
+  void _prevState;
+  const userId = readString(formData, "userId").trim();
+  if (!userId) return { status: "error", message: "Falta el identificador del usuario." };
+
+  try {
+    await getContainer().useCases.deleteUser.execute({ userId });
+    revalidatePath("/users");
+    revalidatePath("/deliveries");
+    return { status: "success", message: "Usuario eliminado." };
+  } catch (error) {
+    return {
+      status: "error",
+      message: toUserErrorMessage(error, "No se pudo eliminar el usuario."),
+    };
   }
 }
