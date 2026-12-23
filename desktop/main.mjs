@@ -95,41 +95,23 @@ function stopServer(logFile) {
   serverProcess = null;
 }
 
-function runCommand(command, args, options) {
-  return new Promise((resolve) => {
-    const child = spawn(command, args, options);
-    let out = "";
-    let err = "";
-    child.stdout?.on("data", (d) => { out += String(d); });
-    child.stderr?.on("data", (d) => { err += String(d); });
-    child.on("error", (error) => resolve({ ok: false, code: null, out, err: err + String(error) }));
-    child.on("exit", (code) => resolve({ ok: code === 0, code, out, err }));
-  });
-}
-
 async function runMigrationsIfPossible(env, logFile) {
   const appRoot = path.resolve(__dirname, "..");
-  const schema = path.join(appRoot, "src", "db", "schema.prisma");
-  const prismaCli = path.join(appRoot, "node_modules", "prisma", "build", "index.js");
-  if (!fs.existsSync(schema) || !fs.existsSync(prismaCli)) {
-    logLine(logFile, "Migraciones Prisma omitidas (schema/cli no encontrado en modo dev).");
+  const candidates = [
+    path.join(appRoot, "src", "db", "migrations"),
+    path.join(process.resourcesPath || "", "db", "migrations"),
+  ];
+  const migrationsDir = candidates.find((p) => p && fs.existsSync(p));
+  if (!migrationsDir) {
+    logLine(logFile, "Migraciones omitidas: no se encontró carpeta de migraciones.");
     return;
   }
 
-  // Ensure DB URL is explicit for migrate deploy.
   const dbUrl = env.DATABASE_URL || `file:${path.join(env.APP_DATA_DIR, "database", "app.db")}`;
-  logLine(logFile, `Ejecutando migraciones Prisma (${dbUrl})`);
-  const result = await runCommand(process.execPath, [prismaCli, "migrate", "deploy", `--schema=${schema}`], {
-    cwd: appRoot,
-    env: { ...env, DATABASE_URL: dbUrl, ELECTRON_RUN_AS_NODE: "1" },
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
-  if (result.out.trim()) logLine(logFile, `[prisma] ${result.out.trim()}`);
-  if (result.err.trim()) logLine(logFile, `[prisma:err] ${result.err.trim()}`);
-  if (!result.ok) {
-    throw new Error(`Falló prisma migrate deploy (code=${result.code}). ${result.err || result.out}`);
-  }
+  logLine(logFile, `Ejecutando migraciones SQLite (${dbUrl})`);
+  const { migrateSqliteDatabase } = await import("../scripts/sqlite-migrate.mjs");
+  const result = migrateSqliteDatabase({ databaseUrl: dbUrl, migrationsDir });
+  logLine(logFile, `[migrate] aplicadas=${result.applied.length} total=${result.total} db=${result.dbPath}`);
 }
 
 async function startNextServer(logFile) {

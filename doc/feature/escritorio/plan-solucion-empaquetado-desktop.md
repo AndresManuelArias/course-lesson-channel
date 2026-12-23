@@ -24,7 +24,7 @@ Empaquetar la app actual (Next.js + Prisma/SQLite + Baileys + node-cron) como ap
 | F2. Bootstrap Electron | F2-T9 Main process | Implementar ventana, single-instance, arranque de `server.js` standalone en `127.0.0.1`, healthcheck y carga de URL local. | `backend` | Completado (probado en Linux) |
 | F2. Bootstrap Electron | F2-T10 Preload seguro | Exponer API mínima con `contextIsolation:true`, `nodeIntegration:false`, sandbox; sin fs/ipc crudo al renderer. | `backend` | Completado (mínimo) |
 | F2. Bootstrap Electron | F2-T11 Cierre ordenado | Manejar quit/suspensión: detener server child, cerrar Baileys/conexiones y liberar recursos. | `backend` | Completado (básico; Baileys cleanup pendiente validar) |
-| F3. Datos y migraciones | F3-T12 Migraciones en arranque | Ejecutar migraciones Prisma de forma segura al iniciar desktop contra DB en `userData`. | `backend` | Pendiente |
+| F3. Datos y migraciones | F3-T12 Migraciones en arranque | Ejecutar migraciones Prisma de forma segura al iniciar desktop contra DB en `userData`. | `backend` | Completado |
 | F3. Persistencia | F3-T13 Backup/recuperación | Crear backup básico de DB antes de migrar y manejo de errores de DB ausente/bloqueada/corrupta. | `backend` | Pendiente |
 | F4. Scheduler y Baileys | F4-T14 Scheduler desktop-safe | Asegurar que scheduler use puerto real/base URL local, no duplique ticks y respete modo web/desktop. | `backend` | Pendiente |
 | F4. Scheduler y Baileys | F4-T15 Baileys en userData | Configurar auth dir en `userData`, reconexión/cierre limpio y evitar sesiones duplicadas. | `backend` | Pendiente |
