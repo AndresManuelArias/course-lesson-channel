@@ -1,7 +1,7 @@
-import { connection } from "next/server";
 import { redirect } from "next/navigation";
 
-export default async function Home() {
-  await connection();
+export const instant = false;
+
+export default function Home() {
   redirect("/courses");
 }

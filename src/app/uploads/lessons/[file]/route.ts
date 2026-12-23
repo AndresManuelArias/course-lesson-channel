@@ -2,9 +2,8 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { connection } from "next/server";
 import { getLessonsUploadsDir } from "@/infrastructure/paths";
-
-export const dynamic = "force-dynamic";
 
 const SAFE_FILE_NAME = /^[A-Za-z0-9._-]+$/;
 
@@ -84,6 +83,7 @@ type RouteContext = {
 };
 
 export async function GET(_request: Request, context: RouteContext): Promise<Response> {
+  await connection();
   const params = await context.params;
   const fullPath = resolveLessonUploadPath(params.file ?? "");
   if (!fullPath) {
