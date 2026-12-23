@@ -3,6 +3,8 @@ export async function register() {
     const { startDailyLessonsScheduler } = await import(
       "@/infrastructure/scheduler/daily-lessons.scheduler"
     );
+    const { registerShutdownHandlers } = await import("@/infrastructure/shutdown");
+    registerShutdownHandlers();
     startDailyLessonsScheduler();
   }
 }

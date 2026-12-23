@@ -78,13 +78,13 @@ async function waitForServer(url, timeoutMs, logFile) {
 
 function stopServer(logFile) {
   if (!serverProcess || serverProcess.killed) return;
-  logLine(logFile, `Deteniendo servidor Next (pid=${serverProcess.pid ?? "?"})`);
+  const proc = serverProcess;
+  logLine(logFile, `Deteniendo servidor Next (pid=${proc.pid ?? "?"})`);
   try {
-    serverProcess.kill("SIGTERM");
+    proc.kill("SIGTERM");
   } catch {
     // ignore
   }
-  const proc = serverProcess;
   setTimeout(() => {
     try {
       if (!proc.killed) proc.kill("SIGKILL");
@@ -219,10 +219,16 @@ async function bootstrap() {
     }
   });
 
-  app.on("before-quit", () => {
+  const cleanup = () => {
+    if (quitting) return;
     quitting = true;
     stopServer(logFile);
-  });
+  };
+
+  app.on("before-quit", cleanup);
+  app.on("will-quit", cleanup);
+  process.on("SIGINT", () => { cleanup(); app.quit(); });
+  process.on("SIGTERM", () => { cleanup(); app.quit(); });
 
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
