@@ -191,15 +191,20 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
     }
 
     const jid = `${normalizeBaileysRecipient(message.toPhone)}@s.whatsapp.net`;
-    const payload = buildBaileysMessagePayload(message);
+    const whatsappMediaUrl = resolveWhatsAppMediaUrl(message.mediaUrl);
+    const whatsappMessage =
+      whatsappMediaUrl === message.mediaUrl
+        ? message
+        : { ...message, mediaUrl: whatsappMediaUrl };
+    const payload = buildBaileysMessagePayload(whatsappMessage);
     if (
-      message.mediaUrl &&
+      whatsappMediaUrl &&
       (message.contentType === "audio" ||
         message.contentType === "video" ||
         message.contentType === "image" ||
         message.contentType === "document")
     ) {
-      const localMediaPath = getLocalLessonMediaPath(message.mediaUrl);
+      const localMediaPath = getLocalLessonMediaPath(whatsappMediaUrl);
       if (localMediaPath) {
         const media = await readFile(localMediaPath);
         if ("audio" in payload) payload.audio = media;
@@ -499,6 +504,16 @@ function inferMimeType(url: string, type: "audio" | "video" | "image" | "documen
   if (path.endsWith(".txt")) return "text/plain";
   if (path.endsWith(".zip")) return "application/zip";
   return "application/octet-stream";
+}
+
+export function resolveWhatsAppMediaUrl(mediaUrl: string | null): string | null {
+  if (!mediaUrl || !/^\/uploads\/lessons\/.+\.mp4$/i.test(mediaUrl)) {
+    return mediaUrl;
+  }
+
+  const webmUrl = mediaUrl.replace(/\.mp4$/i, ".webm");
+  const webmPath = getLocalLessonMediaPath(webmUrl);
+  return webmPath && existsSync(webmPath) ? webmUrl : mediaUrl;
 }
 
 export function getLocalLessonMediaPath(mediaUrl: string): string | null {

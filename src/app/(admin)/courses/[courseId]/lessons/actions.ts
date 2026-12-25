@@ -1,7 +1,9 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { getContainer } from "@/infrastructure/container";
@@ -21,6 +23,11 @@ export type LessonDeleteState = {
 
 const CONTENT_TYPES = ["audio", "video", "image", "document", "link"] as const;
 type ContentType = (typeof CONTENT_TYPES)[number];
+
+const requireFromProject = createRequire(
+  path.join(process.cwd(), "package.json"),
+);
+const ffmpegPath = requireFromProject("ffmpeg-static") as string | null;
 
 function readString(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -51,7 +58,59 @@ async function saveUploadedFile(file: File): Promise<string> {
   const fileName = `${Date.now()}-${randomUUID().slice(0, 8)}-${safeFileName(file.name)}`;
   const fullPath = path.join(dir, fileName);
   await writeFile(fullPath, bytes);
+
+  if (path.extname(fileName).toLowerCase() === ".webm") {
+    const mp4FileName = fileName.replace(/\.webm$/i, ".mp4");
+    const mp4FullPath = path.join(dir, mp4FileName);
+    await convertWebmToMp4(fullPath, mp4FullPath);
+    return `/uploads/lessons/${mp4FileName}`;
+  }
+
   return `/uploads/lessons/${fileName}`;
+}
+
+async function convertWebmToMp4(
+  inputPath: string,
+  outputPath: string,
+): Promise<void> {
+  const executable = ffmpegPath;
+  if (!executable) {
+    throw new Error("ffmpeg-static did not provide a binary for this platform.");
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    execFile(
+      executable,
+      [
+        "-y",
+        "-i",
+        inputPath,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
+        "-c:a",
+        "aac",
+        "-movflags",
+        "+faststart",
+        outputPath,
+      ],
+      { windowsHide: true, maxBuffer: 10 * 1024 * 1024 },
+      (error, _stdout, stderr) => {
+        if (!error) {
+          resolve();
+          return;
+        }
+        reject(
+          new Error(
+            `WebM conversion failed: ${stderr.trim() || error.message}`,
+          ),
+        );
+      },
+    );
+  });
 }
 
 export async function createLessonAction(
@@ -147,6 +206,9 @@ export async function createLessonAction(
       lessonId: lesson.id,
     };
   } catch (error) {
+    console.error("[lessons/create] action failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return {
       status: "error",
       message: toUserErrorMessage(
