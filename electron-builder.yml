@@ -7,12 +7,9 @@ files:
   - desktop/**
   - scripts/sqlite-migrate.mjs
   - package.json
+afterPack: scripts/after-pack.cjs
 asar: false
 extraResources:
-  - from: .next/standalone
-    to: app-server
-    filter:
-      - "**/*"
   - from: src/db/migrations
     to: db/migrations
   - from: src/db/schema.prisma

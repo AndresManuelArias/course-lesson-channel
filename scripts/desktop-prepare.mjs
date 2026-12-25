@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -38,5 +38,38 @@ if (existsSync(publicSrc)) {
   cpSync(publicSrc, publicDst, { recursive: true, force: true });
 }
 mkdirSync(path.join(publicDst, "uploads", "lessons"), { recursive: true });
+
+function ensurePrismaClient(base) {
+  const topPrisma = path.join(base, "node_modules", ".prisma", "client");
+  if (existsSync(path.join(topPrisma, "default.js"))) return;
+  const pnpmDir = path.join(base, "node_modules", ".pnpm");
+  if (!existsSync(pnpmDir)) return;
+  // find generated .prisma/client inside pnpm store
+  const stack = [pnpmDir];
+  while (stack.length) {
+    const dir = stack.pop();
+    for (const ent of (readdirSync(dir, { withFileTypes: true }))) {
+      const p = path.join(dir, ent.name);
+      if (!ent.isDirectory()) continue;
+      if (p.endsWith(path.join("node_modules", ".prisma", "client")) && existsSync(path.join(p, "default.js"))) {
+        mkdirSync(path.dirname(topPrisma), { recursive: true });
+        cpSync(p, topPrisma, { recursive: true, dereference: true });
+        console.log("[desktop:prepare] Prisma client copiado a top-level node_modules/.prisma/client");
+        return;
+      }
+      if (ent.name === "node_modules" || dir.includes(".pnpm")) stack.push(p);
+    }
+  }
+}
+
+// Need fs for readdirSync in ensurePrismaClient? we imported only specific fns
+ensurePrismaClient(standalone);
+
+// Staging copy for electron-builder (dereference pnpm symlinks).
+const packSrc = standalone;
+const packDst = path.join(root, ".next", "standalone-pack");
+rmSync(packDst, { recursive: true, force: true });
+cpSync(packSrc, packDst, { recursive: true, force: true, dereference: true });
+console.log("[desktop:prepare] Standalone pack listo para empaquetado.");
 
 console.log("[desktop:prepare] Standalone listo para desktop.");
