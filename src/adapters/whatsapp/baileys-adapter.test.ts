@@ -119,7 +119,7 @@ describe("resolveWhatsAppMediaUrl", () => {
     );
   });
 
-  it("keeps local MP4 URLs without a sibling WebM", () => {
+  it("keeps local MP4 URLs for WhatsApp", () => {
     process.env.APP_DATA_DIR = path.resolve("test-empty-data");
     delete process.env.DATA_DIR;
     delete process.env.UPLOADS_DIR;
@@ -171,7 +171,27 @@ describe("getLocalLessonMediaPath", () => {
     ).toThrow(/Invalid local lesson media path/);
   });
 
-  it("prefers a sibling WebM for a local MP4 lesson", async () => {
+  it("prefers a sibling MP4 for a local WebM lesson", async () => {
+    tempDir = await mkdtemp(path.join(os.tmpdir(), "holy-whatsapp-"));
+    process.env.APP_DATA_DIR = tempDir;
+    delete process.env.DATA_DIR;
+    delete process.env.UPLOADS_DIR;
+
+    const lessonsDir = path.join(
+      tempDir,
+      "public",
+      "uploads",
+      "lessons",
+    );
+    await mkdir(lessonsDir, { recursive: true });
+    await writeFile(path.join(lessonsDir, "lesson.mp4"), "mp4");
+
+    expect(resolveWhatsAppMediaUrl("/uploads/lessons/lesson.webm")).toBe(
+      "/uploads/lessons/lesson.mp4",
+    );
+  });
+
+  it("keeps a local MP4 when a sibling WebM exists", async () => {
     tempDir = await mkdtemp(path.join(os.tmpdir(), "holy-whatsapp-"));
     process.env.APP_DATA_DIR = tempDir;
     delete process.env.DATA_DIR;
@@ -187,7 +207,7 @@ describe("getLocalLessonMediaPath", () => {
     await writeFile(path.join(lessonsDir, "lesson.webm"), "webm");
 
     expect(resolveWhatsAppMediaUrl("/uploads/lessons/lesson.mp4")).toBe(
-      "/uploads/lessons/lesson.webm",
+      "/uploads/lessons/lesson.mp4",
     );
   });
 });

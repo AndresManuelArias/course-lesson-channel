@@ -507,13 +507,15 @@ function inferMimeType(url: string, type: "audio" | "video" | "image" | "documen
 }
 
 export function resolveWhatsAppMediaUrl(mediaUrl: string | null): string | null {
-  if (!mediaUrl || !/^\/uploads\/lessons\/.+\.mp4$/i.test(mediaUrl)) {
+  if (!mediaUrl || !/^\/uploads\/lessons\/.+\.(?:mp4|webm)$/i.test(mediaUrl)) {
     return mediaUrl;
   }
 
-  const webmUrl = mediaUrl.replace(/\.mp4$/i, ".webm");
-  const webmPath = getLocalLessonMediaPath(webmUrl);
-  return webmPath && existsSync(webmPath) ? webmUrl : mediaUrl;
+  if (/\.mp4$/i.test(mediaUrl)) return mediaUrl;
+
+  const mp4Url = mediaUrl.replace(/\.webm$/i, ".mp4");
+  const mp4Path = getLocalLessonMediaPath(mp4Url);
+  return mp4Path && existsSync(mp4Path) ? mp4Url : mediaUrl;
 }
 
 export function getLocalLessonMediaPath(mediaUrl: string): string | null {
