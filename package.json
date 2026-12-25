@@ -17,7 +17,9 @@
     "db:migrate:deploy": "prisma migrate deploy --schema=src/db/schema.prisma",
     "db:studio": "prisma studio --schema=src/db/schema.prisma",
     "desktop:prepare": "node scripts/desktop-prepare.mjs",
-    "desktop:dev": "npm run desktop:prepare && electron desktop/main.mjs"
+    "desktop:dev": "node scripts/desktop-prepare.mjs && electron desktop/main.mjs",
+    "desktop:build": "node scripts/desktop-prepare.mjs --build",
+    "desktop:start": "electron desktop/main.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.2",
