@@ -208,6 +208,31 @@ pnpm run desktop:dist:linux   # genera paquete Linux (AppImage)
 pnpm run desktop:dist:win     # genera instalador Windows NSIS (.exe)
 ```
 
+### Build en Windows (instalador .exe)
+
+Ejecutar en **PowerShell/CMD** en una máquina Windows (recomendado para release):
+
+```powershell
+# 1) Instalar dependencias (permite scripts de build requeridos)
+pnpm install --allow-build=@prisma/client --allow-build=@prisma/engines --allow-build=@whiskeysockets/baileys --allow-build=esbuild --allow-build=prisma --allow-build=protobufjs --allow-build=electron
+
+# 2) (si hace falta) generar Prisma Client
+pnpm exec prisma generate --schema=src/db/schema.prisma
+
+# 3) Generar instalador NSIS (.exe)
+pnpm run desktop:dist:win
+```
+
+Salida esperada:
+- Instalador en `dist-electron\` (ej. `HolyCourseBible Setup *.exe`).
+
+Alternativa para validar sin instalador (build desempaquetado en Windows):
+
+```powershell
+pnpm run desktop:build
+npx electron-builder --win dir --config electron-builder.yml
+```
+
 ### Prerequisitos de build
 
 - Node.js + pnpm.
