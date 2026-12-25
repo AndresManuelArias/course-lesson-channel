@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import makeWASocket, {
   DisconnectReason,
@@ -74,6 +74,9 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
   }
 
   async connectChannel(): Promise<void> {
+    if (this.loggedOut) {
+      await this.resetLoggedOutSession();
+    }
     this.startConnect();
   }
 
@@ -143,19 +146,20 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
     const connection = this.openConnection();
     this.connectPromise = connection;
     // Side-effect logging only; keep the original promise rejecting for awaiters.
-    void connection.catch((error) => {
-      if (this.status === "connecting") {
-        this.status = "disconnected";
-      }
-      console.error("[Baileys] Connection attempt failed", {
-        error: toError(error).message,
+    void connection
+      .catch((error) => {
+        if (this.status === "connecting") {
+          this.status = "disconnected";
+        }
+        console.error("[Baileys] Connection attempt failed", {
+          error: toError(error).message,
+        });
+      })
+      .then(() => {
+        if (this.connectPromise === connection) {
+          this.connectPromise = undefined;
+        }
       });
-    });
-    void connection.finally(() => {
-      if (this.connectPromise === connection) {
-        this.connectPromise = undefined;
-      }
-    });
   }
 
   async connect(): Promise<void> {
@@ -231,6 +235,25 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
       this.rejectConnectionWaiter(toError(error));
       throw error;
     }
+  }
+
+  private async resetLoggedOutSession(): Promise<void> {
+    const socket = this.socket;
+    this.socket = undefined;
+    this.connectPromise = undefined;
+    this.rejectConnectionWaiter(
+      new Error("Baileys session was reset for a new login."),
+    );
+    if (socket) await socket.end(undefined);
+    await this.credentialWrites;
+    await rm(this.authDir, { recursive: true, force: true });
+
+    this.loggedOut = false;
+    this.status = "disconnected";
+    this.latestQr = null;
+    this.channelUser = null;
+    this.credentialWrites = Promise.resolve();
+    this.credentialWriteError = undefined;
   }
 
   private async getSocket(): Promise<WASocket> {
