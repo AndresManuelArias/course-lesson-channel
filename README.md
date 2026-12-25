@@ -11,7 +11,7 @@ Aplicación Next.js para entregar lecciones diarias de cursos por WhatsApp. Sopo
 
 ## Requisitos
 
-- Node.js + npm.
+- Node.js + npm (o pnpm).
 - SQLite (opcional para inspección manual con `sqlite3`).
 
 ## Setup local
@@ -22,6 +22,22 @@ cp .env.example .env
 npm run db:generate
 npm run db:migrate
 npm run dev
+```
+
+### Reinstalar dependencias (pnpm)
+
+Si `node_modules` quedó dañado (por ejemplo por un fallo de disco), reinstala con:
+
+```bash
+rm -rf node_modules
+pnpm install --allow-build=@prisma/client --allow-build=@prisma/engines --allow-build=@whiskeysockets/baileys --allow-build=esbuild --allow-build=prisma --allow-build=protobufjs --allow-build=electron
+```
+
+Si pnpm ya instaló pero bloqueó scripts de build, ejecuta también:
+
+```bash
+pnpm exec prisma generate --schema=src/db/schema.prisma
+node node_modules/electron/install.js
 ```
 
 La app queda en [http://localhost:3000](http://localhost:3000).
@@ -238,16 +254,16 @@ node server.js
 
 ### construccion 
 ```bash
-npm run build
-npm run desktop:prepare
-npm run desktop:dev
+pnpm run build
+pnpm run desktop:prepare
+pnpm run desktop:dev
 ```
 
 
 ### Arranque
 
 ```bash
-npm run desktop:dev
+pnpm run desktop:dev
 ```
 
 `desktop:dev` hace:
