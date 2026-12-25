@@ -220,6 +220,36 @@ pnpm run desktop:dist:win     # genera instalador Windows NSIS (.exe)
 - Artefactos en `dist-electron/`.
 - Linux smoke validado: `electron-builder --linux dir` + ejecución del binario (`/courses` 200).
 
+### Datos y rutas (desktop)
+
+El runtime desktop usa `userData` de Electron (o `APP_DATA_DIR` si se define):
+
+- DB SQLite: `<userData>/database/app.db`
+- Uploads: `<userData>/uploads/lessons/`
+- Sesión Baileys: `<userData>/whatsapp-auth/`
+- Logs/migraciones: logs en consola del proceso; migraciones SQL desde `src/db/migrations` (dev) o `resources/db/migrations` (empaquetado).
+
+### Variables relevantes (desktop)
+
+- `APP_DATA_DIR`: override del directorio de datos.
+- `APP_DESKTOP_MODE=1`: habilita comportamiento local desktop (endpoints locales Baileys/simulador sin secreto externo).
+- `DISABLE_INTERNAL_CRON=1`: desactiva scheduler interno.
+- `HOST`/`PORT`/`APP_BASE_URL`: usados por el runtime standalone (Electron los define al lanzar).
+
+### Troubleshooting desktop
+
+- **No conecta WhatsApp/Baileys**: abrir `/whatsapp`, revisar estado; borrar `<userData>/whatsapp-auth/` solo si se quiere desvincular/reconectar desde cero.
+- **`SKIPPED_USER_NOT_ELIGIBLE` al enviar**: el usuario debe estar `active` y `opted_in` (lección debe existir y pertenecer al curso).
+- **Error ENOENT de upload/media**: el archivo no existe en uploads del `userData` actual (o ruta legacy). Re-subir la lección/media.
+- **DB bloqueada/corrupta**: cerrar app; restaurar backup `app.db.bak-*` desde `<userData>/database/` si existe.
+- **Build Windows falla en Linux (`spawn wine ENOENT`)**: instalar Wine o generar en Windows/CI Windows.
+
+### Diferencias web vs desktop
+
+- Web: configuración por `.env`/deploy; DB por `DATABASE_URL`; puede usar cron externo.
+- Desktop: Electron arranca Next standalone local (`127.0.0.1` puerto dinámico), aplica migraciones SQL al inicio, usa `userData` para persistencia y modo local desktop para endpoints admin/simulador.
+- Ambos comparten la misma UI/API/reglas de negocio.
+
 ## Empaquetado Windows (standalone)
 
 La forma recomendada no es un `.exe` único (Next.js + Prisma + assets nativos). Se usa build **standalone** + Node en Windows.

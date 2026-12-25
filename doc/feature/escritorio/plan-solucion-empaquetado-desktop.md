@@ -35,7 +35,7 @@ Empaquetar la app actual (Next.js + Prisma/SQLite + Baileys + node-cron) como ap
 | F6. QA                            | F6-T20 Smoke test Linux             | Validar en Linux: arranque, DB/uploads persistentes, QR Baileys, envío, cron catch-up, reinicio.                                    | `backend` + `revisor`    | Completado (smoke técnico; envío real WhatsApp pendiente) |
 | F6. QA                            | F6-T21 Build Windows                | Generar instalador NSIS en Windows/CI Windows con binarios Prisma correctos.                                                        | `backend`                | Bloqueado en este Linux (sin Wine; config lista)        |
 | F6. QA                            | F6-T22 QA Windows limpio            | Probar en VM Windows sin Node/npm/SQLite: instalar, usar, persistir, reiniciar, desinstalar.                                        | `revisor`                | Pendiente                                              |
-| F7. Documentación                 | F7-T23 Runbook desktop              | Documentar comandos, variables, rutas `userData`, troubleshooting y diferencias web vs desktop.                                     | `backend`                | Pendiente                                              |
+| F7. Documentación                 | F7-T23 Runbook desktop              | Documentar comandos, variables, rutas `userData`, troubleshooting y diferencias web vs desktop.                                     | `backend`                | Completado                                             |
 | F7. Documentación                 | F7-T24 Revisión final               | Revisar seguridad, no-regresión web y criterios de aceptación.                                                                      | `revisor`                | Pendiente                                              |
 
 ## Validación cruzada en Linux (predictiva)
@@ -59,4 +59,4 @@ Empaquetar la app actual (Next.js + Prisma/SQLite + Baileys + node-cron) como ap
 - F5-T20: script/config NSIS listos (`desktop:dist:win`); intento en Linux falló por falta de `wine` (`spawn wine ENOENT`). Generar en Windows/CI Windows (o Linux con Wine) para artefacto final.
 - F6-T20 smoke Linux (paquete `linux-unpacked`): arranque OK, migraciones idempotentes, DB persistente en `~/.config/holy-course-bible/database/app.db`, `/courses` 200, `/api/whatsapp/baileys/status` 200, cron scheduler inició y ejecutó tick, reinicio OK. No probado: QR real/envío WhatsApp real (requiere dispositivo/cuenta).
 - F6-T21: bloqueado en este Linux (sin `wine`); ejecutar en Windows/CI Windows: `pnpm install --allow-build=... && pnpm run desktop:dist:win`.
-- Pendiente principal: F6-T22 QA Windows limpio (requiere Windows), F7 runbook/revisión final.
+- Pendiente principal: F6-T22 QA Windows limpio (requiere Windows) y F7-T24 revisión final.
