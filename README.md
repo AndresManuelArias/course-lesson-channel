@@ -11,17 +11,17 @@ Aplicación Next.js para entregar lecciones diarias de cursos por WhatsApp. Sopo
 
 ## Requisitos
 
-- Node.js + npm (o pnpm).
+- Node.js + pnpm.
 - SQLite (opcional para inspección manual con `sqlite3`).
 
 ## Setup local
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env
-npm run db:generate
-npm run db:migrate
-npm run dev
+pnpm run db:generate
+pnpm run db:migrate
+pnpm run dev
 ```
 
 ### Reinstalar dependencias (pnpm)
@@ -67,10 +67,10 @@ Definir en `.env` (local) o en la plataforma de despliegue. No commitear secreto
 Comandos:
 
 ```bash
-npm run db:generate          # genera Prisma Client
-npm run db:migrate           # crea/aplica migración en desarrollo
-npm run db:migrate:deploy    # aplica migraciones existentes (deploy/prod)
-npm run db:studio            # abre Prisma Studio
+pnpm run db:generate          # genera Prisma Client
+pnpm run db:migrate           # crea/aplica migración en desarrollo
+pnpm run db:migrate:deploy    # aplica migraciones existentes (deploy/prod)
+pnpm run db:studio            # abre Prisma Studio
 ```
 
 Inspección manual con SQLite:
@@ -84,12 +84,12 @@ sqlite3 src/db/dev.db
 ## Ejecución y verificación
 
 ```bash
-npm run dev          # servidor de desarrollo
-npm run build        # build de producción
-npm run start        # sirve build de producción
-npm run lint         # ESLint
-npm run test         # Vitest
-npm run typecheck    # TypeScript (tsc --noEmit)
+pnpm run dev          # servidor de desarrollo
+pnpm run build        # build de producción
+pnpm run start        # sirve build de producción
+pnpm run lint         # ESLint
+pnpm run test         # Vitest
+pnpm run typecheck    # TypeScript (tsc --noEmit)
 ```
 
 ## Cron de lecciones diarias
@@ -158,10 +158,10 @@ curl -X POST http://localhost:3000/api/cron/daily-lessons \
 - Vincular dispositivo (QR por terminal):
 
 ```bash
-npm run whatsapp:login
+pnpm run whatsapp:login
 ```
 
-- Luego iniciar la app (`npm run dev`). La sesión queda en `WHATSAPP_BAILEYS_AUTH_DIR`.
+- Luego iniciar la app (`pnpm run dev`). La sesión queda en `WHATSAPP_BAILEYS_AUTH_DIR`.
 - Panel admin: [http://localhost:3000/whatsapp](http://localhost:3000/whatsapp) (estado/conexión/prueba de envío).
 - Endpoints admin Baileys: `/api/whatsapp/baileys/status`, `/api/whatsapp/baileys/connect`, `/api/whatsapp/baileys/test-send`.
   - En desarrollo se permiten sin secreto para uso local.
@@ -187,7 +187,7 @@ curl -X POST http://localhost:3000/api/simulator/read \
 ## Flujo E2E local (sugerido)
 
 1. Configurar `.env` con `WHATSAPP_PROVIDER=local` y `CRON_SECRET`.
-2. Levantar app: `npm run dev`.
+2. Levantar app: `pnpm run dev`.
 3. Crear usuario, curso y lección (panel/API) e inscribir usuario.
 4. Ejecutar cron manual (`dueNow` o `scheduledForDate`).
 5. Confirmar entrega `SENT` y avance de inscripción.
@@ -203,11 +203,11 @@ La forma recomendada no es un `.exe` único (Next.js + Prisma + assets nativos).
 En Windows (recomendado por binarios nativos de Prisma/Node):
 
 ```bat
-npm ci
-npm run package:windows
+pnpm install --frozen-lockfile
+pnpm run package:windows
 ```
 
-`npm run package:windows` ejecuta `next build` y crea `dist/windows-standalone/` con:
+`pnpm run package:windows` ejecuta `next build` y crea `dist/windows-standalone/` con:
 - `server.js` + `.next/standalone`
 - `.next/static` y `public/`
 - `start.cmd`
@@ -219,7 +219,7 @@ npm run package:windows
 1. Instalar Node.js 20+ (o copiar `node.exe` portable en la carpeta).
 2. Crear `.env` junto a `start.cmd` (basado en `.env.example`).
 3. Configurar `DATABASE_URL` a una ruta SQLite escribible (ej. `file:./dev.db`).
-4. Preparar DB/migraciones (desde proyecto fuente: `npm run db:migrate:deploy`, o usar una DB preparada).
+4. Preparar DB/migraciones (desde proyecto fuente: `pnpm run db:migrate:deploy`, o usar una DB preparada).
 5. Iniciar:
 
 ```bat
@@ -249,7 +249,7 @@ node server.js
 ### Requisitos
 
 - Node.js 20+
-- Dependencias instaladas (`npm install`)
+- Dependencias instaladas (`pnpm install`)
 - Electron instalado (devDependency). Si falta el binario: `node node_modules/electron/install.js`
 
 ### construccion 
@@ -267,7 +267,7 @@ pnpm run desktop:dev
 ```
 
 `desktop:dev` hace:
-1. `npm run desktop:prepare` (build Next standalone si falta y copia `.next/static` + `public` al standalone)
+1. `pnpm run desktop:prepare` (build Next standalone si falta y copia `.next/static` + `public` al standalone)
 2. Lanza Electron (`desktop/main.mjs`)
 
 ### Qué hace el runtime desktop
@@ -290,5 +290,5 @@ En Linux (dev) `userData` de Electron suele ser `~/.config/Electron` salvo que s
 ### Notas
 
 - `desktop:dev` requiere un build standalone válido (`.next/standalone`).
-- Para pruebas manuales del flujo web normal sigue disponible `npm run dev`.
+- Para pruebas manuales del flujo web normal sigue disponible `pnpm run dev`.
 - Empaquetado Windows/Linux instalable (electron-builder, NSIS/AppImage) está pendiente (F5).
