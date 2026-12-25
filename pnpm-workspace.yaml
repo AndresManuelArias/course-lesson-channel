@@ -3,6 +3,7 @@ allowBuilds:
   '@prisma/engines': true
   '@whiskeysockets/baileys': true
   electron: true
+  electron-winstaller: true
   esbuild: true
   prisma: true
   protobufjs: true

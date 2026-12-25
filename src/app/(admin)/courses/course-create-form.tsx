@@ -90,7 +90,6 @@ export function CourseCreateForm() {
                   disableClock
                   clearIcon={null}
                   clockIcon={null}
-                  required
                   className="time-picker"
                 />
               </div>

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "pnpm run db:generate",
     "dev": "next dev",
     "build": "next build",
     "package:windows": "npm run build && node scripts/package-windows-standalone.mjs",
@@ -36,7 +37,8 @@
     "react-clock": "6.0.0",
     "react-dom": "19.3.1",
     "react-international-phone": "^4.8.0",
-    "react-time-picker": "^8.1.0"
+    "react-time-picker": "^8.1.0",
+    "sqlite": "^5.1.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -45,7 +47,7 @@
     "@types/qrcode-terminal": "^0.12.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "electron": "^45.8.2",
+    "electron": "^44.13.3",
     "electron-builder": "^26.18.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
