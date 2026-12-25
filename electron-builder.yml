@@ -1,0 +1,29 @@
+appId: com.holycourse.bible
+productName: HolyCourseBible
+directories:
+  output: dist-electron
+  buildResources: desktop
+files:
+  - desktop/**
+  - scripts/sqlite-migrate.mjs
+  - package.json
+asar: false
+extraResources:
+  - from: .next/standalone
+    to: app-server
+    filter:
+      - "**/*"
+  - from: src/db/migrations
+    to: db/migrations
+  - from: src/db/schema.prisma
+    to: db/schema.prisma
+linux:
+  target:
+    - AppImage
+  category: Utility
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
