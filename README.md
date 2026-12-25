@@ -194,6 +194,32 @@ curl -X POST http://localhost:3000/api/simulator/read \
 6. Marcar lectura desde panel o `POST /api/simulator/read`.
 7. Ejecutar siguiente cron para validar read-gate / siguiente lección / completado.
 
+## Empaquetado desktop (Electron + Next standalone)
+
+La app desktop reutiliza el runtime web (Next standalone) dentro de Electron. Datos persistentes se guardan en `userData` (`database/`, `uploads/`, `whatsapp-auth/`, `logs/`).
+
+### Comandos
+
+```bash
+pnpm run desktop:build        # build Next + prepara standalone
+pnpm run desktop:dev          # prepara y abre Electron (dev)
+pnpm run desktop:start        # abre Electron (si ya está preparado)
+pnpm run desktop:dist:linux   # genera paquete Linux (AppImage)
+pnpm run desktop:dist:win     # genera instalador Windows NSIS (.exe)
+```
+
+### Prerequisitos de build
+
+- Node.js + pnpm.
+- Dependencias instaladas (`pnpm install --allow-build=...` si aplica).
+- Linux: `desktop:dist:win` (NSIS cross-build) requiere `wine` instalado; en este entorno falló con `spawn wine ENOENT`. Alternativa recomendada: generar instalador en Windows/CI Windows.
+- Windows (recomendado para release final): ejecutar `pnpm run desktop:dist:win` en Windows para evitar problemas de cross-build.
+
+### Salida
+
+- Artefactos en `dist-electron/`.
+- Linux smoke validado: `electron-builder --linux dir` + ejecución del binario (`/courses` 200).
+
 ## Empaquetado Windows (standalone)
 
 La forma recomendada no es un `.exe` único (Next.js + Prisma + assets nativos). Se usa build **standalone** + Node en Windows.

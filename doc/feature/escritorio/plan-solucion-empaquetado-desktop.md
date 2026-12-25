@@ -56,4 +56,5 @@ Empaquetar la app actual (Next.js + Prisma/SQLite + Baileys + node-cron) como ap
 - Implementado: rutas de datos (`APP_DATA_DIR`), DB en `userData` + migraciones SQL al arranque, uploads configurables con fallback legacy, scheduler desktop-safe, Baileys auth en `userData`, endpoints locales protegidos (`APP_DESKTOP_MODE`), shutdown ordenado.
 - F5 parcial: `desktop:prepare/build/dev/start/dist*` scripts, `electron-builder.yml` (Linux AppImage + Windows NSIS), `after-pack` copia `standalone-pack` (dereference pnpm) y restaura hoisted deps; `desktop:prepare` copia `.prisma/client` a top-level para standalone.
 - Validado en Linux: `pnpm run build`, `pnpm run desktop:prepare`, `pnpm run desktop:dev` + smoke HTTP `/courses` 200; paquete Linux `dir` (`electron-builder --linux dir`) smoke OK (`/courses` 200, migraciones y cron iniciaron).
-- Pendiente principal: F5-T20 build Windows, F6 QA Windows limpio, F7 runbook/revisión final.
+- F5-T20: script/config NSIS listos (`desktop:dist:win`); intento en Linux falló por falta de `wine` (`spawn wine ENOENT`). Generar en Windows/CI Windows (o Linux con Wine) para artefacto final.
+- Pendiente principal: F6 QA Windows limpio, F7 runbook/revisión final.
