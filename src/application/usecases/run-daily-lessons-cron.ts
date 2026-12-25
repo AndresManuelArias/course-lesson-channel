@@ -353,7 +353,7 @@ export class RunDailyLessonsCronUseCase
     }
 
     // Rule: only one lesson can be sent per enrollment per scheduled day.
-    const todaysDeliveries = await this.deliveries.listByEnrollmentId(enrollment.id);
+    const todaysDeliveries = (await this.deliveries.listByEnrollmentId(enrollment.id)) ?? [];
     const alreadySentToday = todaysDeliveries.some(
       (d) =>
         d.scheduled_for_date === scheduledForDate &&
