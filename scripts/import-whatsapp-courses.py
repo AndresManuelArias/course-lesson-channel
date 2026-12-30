@@ -199,6 +199,7 @@ def import_courses(
                 "order_index": str(order),
                 "title": f"Lección {order}",
                 "content_type": "audio",
+                "caption": f"Curso {course_name} - Lección {order}",
             }
             if dry_run:
                 print(
