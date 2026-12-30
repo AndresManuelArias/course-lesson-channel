@@ -187,7 +187,7 @@ async function UsersPanel() {
         ) : (
           <ul className="course-list">
             {rows.map((user) => (
-              <li key={user.id}>
+              <li key={user.id} className="user-group">
                 <UserItem user={user} />
                 <div style={{ marginTop: 12 }}>
                   <UserEnrollmentManager

@@ -601,6 +601,13 @@ a {
   margin: 0;
 }
 
+.user-group {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+}
+
 .course-card {
   background: var(--paper);
   border: 1px solid var(--line);
