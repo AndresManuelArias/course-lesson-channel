@@ -113,6 +113,15 @@ pnpm run test         # Vitest
 pnpm run typecheck    # TypeScript (tsc --noEmit)
 ```
 
+## API Docs (Swagger / OpenAPI)
+
+- Swagger UI: [http://localhost:3000/api-docs](http://localhost:3000/api-docs)
+- OpenAPI JSON: [http://localhost:3000/api/openapi](http://localhost:3000/api/openapi)
+
+### Endpoints API (ejemplo)
+
+- `POST /api/courses` — crea un curso (usa `CreateCourseUseCase` / hexagonal). Body JSON: `{ "title": "...", "description": "...", "send_time_local": "07:00", "is_published": false }`.
+
 ## Cron de lecciones diarias
 
 ### Endpoint

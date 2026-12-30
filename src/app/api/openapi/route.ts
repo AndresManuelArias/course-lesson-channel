@@ -21,6 +21,7 @@ export async function GET(request: Request): Promise<Response> {
       { name: "Simulator", description: "Local simulator/testing endpoints" },
       { name: "Cron", description: "Scheduled delivery trigger" },
       { name: "WhatsApp Webhook", description: "Meta webhook + read events" },
+      { name: "Courses", description: "Course management" },
     ],
     components: {
       securitySchemes: {
@@ -118,9 +119,63 @@ export async function GET(request: Request): Promise<Response> {
             notFound: { type: "integer" },
           },
         },
+        CreateCourseRequest: {
+          type: "object",
+          properties: {
+            title: { type: "string", example: "Curso de la Biblia" },
+            description: { type: "string", example: "Lecciones diarias" },
+            send_time_local: { type: "string", example: "07:00", description: "HH:mm (hora local del curso)" },
+            is_published: { type: "boolean", example: false },
+          },
+          required: ["title", "send_time_local"],
+        },
+        Course: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            title: { type: "string" },
+            description: { type: "string" },
+            send_time_local: { type: "string" },
+            is_published: { type: "boolean" },
+            created_at: { type: "string", format: "date-time" },
+            updated_at: { type: "string", format: "date-time" },
+          },
+        },
       },
     },
     paths: {
+      "/api/courses": {
+        post: {
+          tags: ["Courses"],
+          summary: "Crear curso",
+          description: "Crea un curso usando el caso de uso existente (arquitectura hexagonal). En dev/desktop local no requiere secreto; en otros entornos requiere CRON_SECRET/admin secret.",
+          security: [{ bearerSecret: [] }, { cronSecretHeader: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CreateCourseRequest" },
+              },
+            },
+          },
+          responses: {
+            "201": {
+              description: "Curso creado",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: { course: { $ref: "#/components/schemas/Course" } },
+                    required: ["course"],
+                  },
+                },
+              },
+            },
+            "400": { description: "Request inválido", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+            "401": { description: "No autorizado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+          },
+        },
+      },
       "/api/simulator/read": {
         post: {
           tags: ["Simulator"],

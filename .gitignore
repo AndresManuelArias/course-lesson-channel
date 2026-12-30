@@ -60,3 +60,6 @@ next-env.d.ts
 *.deb
 *.exe
 *.blockmap
+
+/WhatsApp_Chat.zip
+/WhatsApp_Chat
