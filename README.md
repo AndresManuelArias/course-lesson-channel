@@ -14,7 +14,28 @@ Aplicación Next.js para entregar lecciones diarias de cursos por WhatsApp. Sopo
 - Node.js + pnpm.
 - SQLite (opcional para inspección manual con `sqlite3`).
 
-## Setup local
+## Inicio rápido (usuario final)
+
+Usa estos scripts para instalar y ejecutar la app sin hacerlo manualmente.
+
+### Linux/macOS
+
+```bash
+chmod +x setup.sh start-app.sh
+./setup.sh      # 1) instala NVM/Node/pnpm (si faltan), dependencias, .env y DB
+./start-app.sh  # 2) inicia la app y abre el navegador
+```
+
+### Windows (PowerShell/CMD)
+
+```powershell
+.\setup.cmd     # 1) instala Node/pnpm (si faltan), dependencias, .env y DB
+.\start-app.cmd # 2) inicia la app y abre el navegador
+```
+
+> Orden recomendado: primero `setup`, luego `start-app`.
+
+## Setup local (manual)
 
 ```bash
 pnpm install
@@ -23,6 +44,8 @@ pnpm run db:generate
 pnpm run db:migrate
 pnpm run dev
 ```
+
+La app queda en [http://localhost:3000](http://localhost:3000).
 
 ### Reinstalar dependencias (pnpm)
 
@@ -39,8 +62,6 @@ Si pnpm ya instaló pero bloqueó scripts de build, ejecuta también:
 pnpm exec prisma generate --schema=src/db/schema.prisma
 node node_modules/electron/install.js
 ```
-
-La app queda en [http://localhost:3000](http://localhost:3000).
 
 ## Variables de entorno
 
