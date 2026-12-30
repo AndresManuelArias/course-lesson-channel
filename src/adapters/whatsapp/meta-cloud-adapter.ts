@@ -55,8 +55,34 @@ export class MetaCloudAdapter implements WhatsAppPort {
     message: WhatsAppLessonMessage,
   ): Promise<WhatsAppSendResult> {
     const url = this.buildMessagesUrl();
-    const payload = buildMetaMessagePayload(message);
 
+    // WhatsApp audio messages do not support captions. Send lesson text as a
+    // separate text message first so the student receives the text.
+    const bodyText = buildLessonText(message);
+    if (message.contentType === "audio" && message.mediaUrl && bodyText) {
+      const textPayload = {
+        messaging_product: "whatsapp" as const,
+        to: normalizeWhatsAppRecipient(message.toPhone),
+        type: "text" as const,
+        text: { body: truncate(bodyText, 4096), preview_url: false },
+      };
+      await this.postJson(url, textPayload);
+    }
+
+    const payload = buildMetaMessagePayload(message);
+    const parsed = await this.postJson(url, payload);
+
+    const providerMessageId = extractMessageId(parsed);
+    if (!providerMessageId) {
+      throw new Error(
+        `Meta WhatsApp API response missing messages[0].id: ${truncate(JSON.stringify(parsed), 500)}`,
+      );
+    }
+
+    return { providerMessageId, providerStatus: "sent" };
+  }
+
+  private async postJson(url: string, payload: Record<string, unknown>): Promise<unknown> {
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -77,14 +103,7 @@ export class MetaCloudAdapter implements WhatsAppPort {
       );
     }
 
-    const providerMessageId = extractMessageId(parsed);
-    if (!providerMessageId) {
-      throw new Error(
-        `Meta WhatsApp API response missing messages[0].id: ${truncate(rawBody, 500)}`,
-      );
-    }
-
-    return { providerMessageId, providerStatus: "sent" };
+    return parsed;
   }
 
   private buildMessagesUrl(): string {

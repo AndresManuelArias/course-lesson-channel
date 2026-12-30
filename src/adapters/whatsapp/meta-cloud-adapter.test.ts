@@ -243,14 +243,15 @@ describe("MetaCloudAdapter", () => {
     );
   });
 
-  it("sends audio payload for audio lessons", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      mockFetchResponse({ messages: [{ id: "wamid.audio" }] }),
-    );
+  it("sends lesson text then audio payload for audio lessons (audio has no caption support)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(mockFetchResponse({ messages: [{ id: "wamid.text" }] }))
+      .mockResolvedValueOnce(mockFetchResponse({ messages: [{ id: "wamid.audio" }] }));
     vi.stubGlobal("fetch", fetchMock);
 
     const adapter = new MetaCloudAdapter(config);
-    await adapter.sendLessonMessage({
+    const result = await adapter.sendLessonMessage({
       ...baseMessage,
       contentType: LessonContentType.AUDIO,
       mediaUrl: "https://cdn.example.com/audio.mp3",
@@ -258,13 +259,26 @@ describe("MetaCloudAdapter", () => {
       caption: null,
     });
 
-    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
-    expect(body).toEqual({
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const textBody = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(textBody).toEqual({
+      messaging_product: "whatsapp",
+      to: "5215512345678",
+      type: "text",
+      text: { body: "Lección 1", preview_url: false },
+    });
+
+    const audioBody = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
+    expect(audioBody).toEqual({
       messaging_product: "whatsapp",
       to: "5215512345678",
       type: "audio",
       audio: { link: "https://cdn.example.com/audio.mp3" },
     });
+
+    // Provider message id tracks the main media message.
+    expect(result).toEqual({ providerMessageId: "wamid.audio", providerStatus: "sent" });
   });
 
   it("passes an abort signal and propagates timeout errors (so caller can mark FAILED)", async () => {

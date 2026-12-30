@@ -214,6 +214,13 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
       }
     }
 
+    // WhatsApp audio messages do not support captions like image/video/document.
+    // Send lesson text as a separate message so the student receives the text.
+    const body = buildLessonText(whatsappMessage);
+    if (body && whatsappMessage.contentType === "audio" && whatsappMessage.mediaUrl) {
+      await socket.sendMessage(jid, { text: body });
+    }
+
     const sentMessage = await socket.sendMessage(jid, payload);
     const providerMessageId = sentMessage?.key.id;
     if (!providerMessageId) {
