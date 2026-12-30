@@ -81,4 +81,14 @@ export class PrismaCourseRepository implements CourseRepositoryPort {
       throw error;
     }
   }
+
+  async deleteById(id: string): Promise<boolean> {
+    try {
+      await this.prisma.course.delete({ where: { id } });
+      return true;
+    } catch (error) {
+      if (isRecordNotFoundError(error)) return false;
+      throw error;
+    }
+  }
 }

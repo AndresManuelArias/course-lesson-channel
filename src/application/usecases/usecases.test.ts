@@ -105,6 +105,7 @@ describe("application use cases (F1.6)", () => {
       list: vi.fn(),
       create: vi.fn().mockResolvedValue(created),
       update: vi.fn(),
+      deleteById: vi.fn(),
     };
 
     const uc = new CreateCourseUseCase(repo, makeIds("course-1"), makeClock());
@@ -132,6 +133,7 @@ describe("application use cases (F1.6)", () => {
       list: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn(),
     };
 
     const uc = new UpdateCourseUseCase(repo, makeClock());
@@ -146,6 +148,7 @@ describe("application use cases (F1.6)", () => {
       list: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn(),
     };
     const lessons: LessonRepositoryPort = {
       findById: vi.fn(),
@@ -192,6 +195,7 @@ describe("application use cases (F1.6)", () => {
       list: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn(),
     };
     const lessons: LessonRepositoryPort = {
       findById: vi.fn(),
@@ -260,6 +264,7 @@ describe("application use cases (F1.6)", () => {
       list: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn(),
     };
 
     const uc = new EnrollUserInCourseUseCase(
@@ -309,6 +314,7 @@ describe("application use cases (F1.6)", () => {
       list: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn(),
     };
 
     const uc = new EnrollUserInCourseUseCase(

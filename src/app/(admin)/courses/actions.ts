@@ -128,3 +128,35 @@ export async function setCoursePublishedAction(
     };
   }
 }
+
+export type DeleteCourseState = {
+  status: "idle" | "success" | "error";
+  message: string;
+};
+
+export async function deleteCourseAction(
+  _prevState: DeleteCourseState,
+  formData: FormData,
+): Promise<DeleteCourseState> {
+  void _prevState;
+
+  const courseId = readString(formData, "courseId").trim();
+  if (!courseId) {
+    return { status: "error", message: "Falta el identificador del curso." };
+  }
+
+  try {
+    await getContainer().useCases.deleteCourse.execute({ courseId });
+
+    revalidatePath("/courses");
+    revalidatePath("/users");
+    revalidatePath("/deliveries");
+
+    return { status: "success", message: "Curso eliminado." };
+  } catch (error) {
+    return {
+      status: "error",
+      message: toUserErrorMessage(error, "No se pudo eliminar el curso."),
+    };
+  }
+}

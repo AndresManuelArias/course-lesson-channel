@@ -1,5 +1,6 @@
 export * from "./create-course";
 export * from "./update-course";
+export * from "./delete-course";
 export * from "./list-courses";
 export * from "./create-lesson";
 export * from "./update-lesson";

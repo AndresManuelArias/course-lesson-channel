@@ -26,4 +26,5 @@ export interface CourseRepositoryPort {
   list(): Promise<Course[]>;
   create(record: CreateCourseRecord): Promise<Course>;
   update(id: string, patch: UpdateCourseRecord): Promise<Course | null>;
+  deleteById(id: string): Promise<boolean>;
 }

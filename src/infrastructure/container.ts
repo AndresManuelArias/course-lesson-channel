@@ -43,6 +43,7 @@ import type { LessonDelivery } from "@/domain/entities";
 
 import { CreateCourseUseCase } from "@/application/usecases/create-course";
 import { CreateLessonUseCase } from "@/application/usecases/create-lesson";
+import { DeleteCourseUseCase } from "@/application/usecases/delete-course";
 import { DeleteLessonUseCase } from "@/application/usecases/delete-lesson";
 import { EnrollUserInCourseUseCase } from "@/application/usecases/enroll-user-in-course";
 import { ListCoursesUseCase } from "@/application/usecases/list-courses";
@@ -63,6 +64,7 @@ import { UpdateLessonUseCase } from "@/application/usecases/update-lesson";
 export interface AppUseCases {
   createCourse: CreateCourseUseCase;
   updateCourse: UpdateCourseUseCase;
+  deleteCourse: DeleteCourseUseCase;
   listCourses: ListCoursesUseCase;
   createLesson: CreateLessonUseCase;
   updateLesson: UpdateLessonUseCase;
@@ -182,6 +184,7 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
   const useCases: AppUseCases = {
     createCourse: new CreateCourseUseCase(courses, ids, clock),
     updateCourse: new UpdateCourseUseCase(courses, clock),
+    deleteCourse: new DeleteCourseUseCase(courses),
     listCourses: new ListCoursesUseCase(courses),
     createLesson: new CreateLessonUseCase(lessons, courses, ids, clock),
     updateLesson: new UpdateLessonUseCase(lessons),

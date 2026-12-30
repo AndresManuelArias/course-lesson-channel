@@ -7,13 +7,20 @@ import TimePicker from "react-time-picker";
 import "react-time-picker/dist/TimePicker.css";
 import "react-clock/dist/Clock.css";
 import {
+  deleteCourseAction,
   setCoursePublishedAction,
   updateCourseAction,
   type CourseFormState,
+  type DeleteCourseState,
 } from "./actions";
 import { playUiSound } from "../sound-ui";
 
 const initialCourseFormState: CourseFormState = {
+  status: "idle",
+  message: "",
+};
+
+const initialDeleteCourseState: DeleteCourseState = {
   status: "idle",
   message: "",
 };
@@ -33,6 +40,20 @@ function SaveButton() {
   return (
     <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>
       {pending ? "Guardando..." : "Guardar cambios"}
+    </button>
+  );
+}
+
+function DeleteCourseButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      className="btn btn-danger btn-sm"
+      disabled={pending}
+      aria-label="Eliminar curso"
+    >
+      {pending ? "Eliminando..." : "Eliminar curso"}
     </button>
   );
 }
@@ -69,6 +90,28 @@ export function CourseCard({ course }: { course: CourseCardData }) {
       return result;
     },
     initialCourseFormState,
+  );
+
+  const [, deleteAction] = useActionState<DeleteCourseState, FormData>(
+    async (prev, formData) => {
+      if (
+        !window.confirm(
+          `¿Eliminar el curso "${course.title}"? Esta acción es irreversible y también eliminará sus lecciones, inscripciones y entregas asociadas.`,
+        )
+      ) {
+        return prev;
+      }
+      const result = await deleteCourseAction(prev, formData);
+      if (result.status === "success") {
+        playUiSound("success");
+        // La lista se refresca por revalidatePath; este card se desmonta.
+      } else {
+        playUiSound("error");
+        setFeedback({ ok: false, text: result.message });
+      }
+      return result;
+    },
+    initialDeleteCourseState,
   );
 
   const handleTogglePublish = () => {
@@ -172,6 +215,11 @@ export function CourseCard({ course }: { course: CourseCardData }) {
                 ? "Despublicar"
                 : "Publicar"}
           </button>
+
+          <form action={deleteAction}>
+            <input type="hidden" name="courseId" value={course.id} />
+            <DeleteCourseButton />
+          </form>
         </div>
       </div>
 

@@ -532,6 +532,7 @@ describe("RunDailyLessonsCronUseCase", () => {
       list: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      deleteById: vi.fn(),
     });
 
     it("sends only when local time matches send_time_local and uses user's timezone local date as scheduledForDate", async () => {
