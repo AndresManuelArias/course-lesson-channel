@@ -122,7 +122,24 @@ pnpm run typecheck    # TypeScript (tsc --noEmit)
 
 - `GET /api/courses` — lista cursos (`ListCoursesUseCase`).
 - `POST /api/courses` — crea un curso (`CreateCourseUseCase`). Body JSON: `{ "title": "...", "description": "...", "send_time_local": "07:00", "is_published": false }`.
-- `POST /api/courses/:courseId/lessons` — agrega una lección al curso (`CreateLessonUseCase`). Body JSON: `{ "order_index": 1, "title": "Lección 1", "content_type": "audio|video|image|document|link", "media_url": "https://...", "caption": "..." }`.
+- `POST /api/courses/:courseId/lessons` — agrega una lección al curso (`CreateLessonUseCase`). Acepta `multipart/form-data` (recomendado para subir archivo) o JSON.
+
+Ejemplo con archivo (form-data):
+```bash
+curl -X POST http://localhost:3000/api/courses/<COURSE_ID>/lessons \
+  -F "order_index=1" \
+  -F "title=Lección 1" \
+  -F "content_type=audio" \
+  -F "caption=Intro" \
+  -F "file=@/ruta/al/audio.mp3"
+```
+
+Ejemplo JSON (sin archivo / link):
+```bash
+curl -X POST http://localhost:3000/api/courses/<COURSE_ID>/lessons \
+  -H "Content-Type: application/json" \
+  -d '{"order_index":1,"title":"Lección 1","content_type":"link","external_url":"https://...","caption":"Intro"}'
+```
 
 ## Cron de lecciones diarias
 

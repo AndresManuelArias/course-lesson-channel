@@ -235,6 +235,21 @@ export async function GET(request: Request): Promise<Response> {
           requestBody: {
             required: true,
             content: {
+              "multipart/form-data": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    order_index: { type: "integer", example: 1 },
+                    title: { type: "string", example: "Lección 1" },
+                    content_type: { type: "string", enum: ["audio","video","image","document","link"] },
+                    caption: { type: "string" },
+                    external_url: { type: "string" },
+                    media_url: { type: "string" },
+                    file: { type: "string", format: "binary", description: "Archivo de la lección (audio/video/image/document)" }
+                  },
+                  required: ["order_index", "title", "content_type"]
+                }
+              },
               "application/json": {
                 schema: { $ref: "#/components/schemas/CreateLessonRequest" },
               },
