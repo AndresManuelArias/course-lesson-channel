@@ -141,10 +141,57 @@ export async function GET(request: Request): Promise<Response> {
             updated_at: { type: "string", format: "date-time" },
           },
         },
+        CreateLessonRequest: {
+          type: "object",
+          properties: {
+            order_index: { type: "integer", example: 1 },
+            title: { type: "string", example: "Lección 1" },
+            content_type: { type: "string", enum: ["audio","video","image","document","link"], example: "audio" },
+            media_url: { type: "string", nullable: true },
+            external_url: { type: "string", nullable: true },
+            caption: { type: "string", nullable: true },
+          },
+          required: ["order_index", "title", "content_type"],
+        },
+        Lesson: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            course_id: { type: "string" },
+            order_index: { type: "integer" },
+            title: { type: "string" },
+            content_type: { type: "string" },
+            media_url: { type: "string", nullable: true },
+            external_url: { type: "string", nullable: true },
+            caption: { type: "string", nullable: true },
+            created_at: { type: "string", format: "date-time" },
+          },
+        },
       },
     },
     paths: {
       "/api/courses": {
+        get: {
+          tags: ["Courses"],
+          summary: "Listar cursos",
+          description: "Lista cursos usando ListCoursesUseCase. En dev/desktop local no requiere secreto; en otros entornos requiere CRON_SECRET/admin secret.",
+          security: [{ bearerSecret: [] }, { cronSecretHeader: [] }],
+          responses: {
+            "200": {
+              description: "Lista de cursos",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: { courses: { type: "array", items: { $ref: "#/components/schemas/Course" } } },
+                    required: ["courses"],
+                  },
+                },
+              },
+            },
+            "401": { description: "No autorizado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+          },
+        },
         post: {
           tags: ["Courses"],
           summary: "Crear curso",
@@ -173,6 +220,42 @@ export async function GET(request: Request): Promise<Response> {
             },
             "400": { description: "Request inválido", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
             "401": { description: "No autorizado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+          },
+        },
+      },
+      "/api/courses/{courseId}/lessons": {
+        post: {
+          tags: ["Courses"],
+          summary: "Agregar lección a un curso",
+          description: "Crea una lección en el curso usando CreateLessonUseCase. En dev/desktop local no requiere secreto; en otros entornos requiere CRON_SECRET/admin secret.",
+          security: [{ bearerSecret: [] }, { cronSecretHeader: [] }],
+          parameters: [
+            { name: "courseId", in: "path", required: true, schema: { type: "string" } }
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/CreateLessonRequest" },
+              },
+            },
+          },
+          responses: {
+            "201": {
+              description: "Lección creada",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: { lesson: { $ref: "#/components/schemas/Lesson" } },
+                    required: ["lesson"],
+                  },
+                },
+              },
+            },
+            "400": { description: "Request inválido", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+            "401": { description: "No autorizado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+            "404": { description: "Curso no encontrado", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
           },
         },
       },

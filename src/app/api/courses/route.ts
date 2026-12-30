@@ -42,6 +42,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export async function GET(request: Request): Promise<Response> {
+  try {
+    if (!isAuthorized(request)) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const container = getContainer();
+    const courses = await container.useCases.listCourses.execute({});
+    return Response.json({ courses }, { status: 200 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unexpected error";
+    return Response.json({ error: message }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request): Promise<Response> {
   try {
     if (!isAuthorized(request)) {

@@ -120,7 +120,9 @@ pnpm run typecheck    # TypeScript (tsc --noEmit)
 
 ### Endpoints API (ejemplo)
 
-- `POST /api/courses` — crea un curso (usa `CreateCourseUseCase` / hexagonal). Body JSON: `{ "title": "...", "description": "...", "send_time_local": "07:00", "is_published": false }`.
+- `GET /api/courses` — lista cursos (`ListCoursesUseCase`).
+- `POST /api/courses` — crea un curso (`CreateCourseUseCase`). Body JSON: `{ "title": "...", "description": "...", "send_time_local": "07:00", "is_published": false }`.
+- `POST /api/courses/:courseId/lessons` — agrega una lección al curso (`CreateLessonUseCase`). Body JSON: `{ "order_index": 1, "title": "Lección 1", "content_type": "audio|video|image|document|link", "media_url": "https://...", "caption": "..." }`.
 
 ## Cron de lecciones diarias
 
