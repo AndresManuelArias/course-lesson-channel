@@ -23,6 +23,8 @@ function toDomain(record: {
   status: string;
   sent_at: Date | null;
   viewed_at: Date | null;
+  read_source: string | null;
+  read_note: string | null;
   provider_message_id: string | null;
   error_message: string | null;
   created_at: Date;
@@ -36,6 +38,8 @@ function toDomain(record: {
     status: record.status as LessonDeliveryStatus,
     sent_at: record.sent_at,
     viewed_at: record.viewed_at,
+    read_source: record.read_source,
+    read_note: record.read_note,
     provider_message_id: record.provider_message_id,
     error_message: record.error_message,
     created_at: record.created_at,
@@ -118,6 +122,18 @@ export class PrismaLessonDeliveryRepository
     return rows.map(toDomain);
   }
 
+  async findLatestUnreadSentByUserId(userId: string): Promise<LessonDelivery | null> {
+    const row = await this.prisma.lessonDelivery.findFirst({
+      where: {
+        user_id: userId,
+        viewed_at: null,
+        status: { in: ["SENT", "DELIVERED"] },
+      },
+      orderBy: [{ sent_at: "desc" }, { created_at: "desc" }],
+    });
+    return row ? toDomain(row) : null;
+  }
+
   async create(record: CreateLessonDeliveryRecord): Promise<LessonDelivery> {
     const row = await this.prisma.lessonDelivery.create({
       data: {
@@ -129,6 +145,8 @@ export class PrismaLessonDeliveryRepository
         status: record.status,
         sent_at: record.sent_at,
         viewed_at: record.viewed_at,
+        read_source: record.read_source ?? null,
+        read_note: record.read_note ?? null,
         provider_message_id: record.provider_message_id,
         error_message: record.error_message,
         created_at: record.created_at,
@@ -161,6 +179,8 @@ export class PrismaLessonDeliveryRepository
           status: "PENDING",
           sent_at: null,
           viewed_at: null,
+          read_source: null,
+          read_note: null,
           provider_message_id: null,
           error_message: null,
           created_at: input.created_at,
@@ -213,10 +233,15 @@ export class PrismaLessonDeliveryRepository
   async markViewedIfNull(
     deliveryId: string,
     viewedAt: Date,
+    meta?: { readSource?: string | null; readNote?: string | null },
   ): Promise<MarkDeliveryViewedIfNullResult> {
     const updated = await this.prisma.lessonDelivery.updateMany({
       where: { id: deliveryId, viewed_at: null },
-      data: { viewed_at: viewedAt },
+      data: {
+        viewed_at: viewedAt,
+        ...(meta?.readSource !== undefined ? { read_source: meta.readSource } : {}),
+        ...(meta?.readNote !== undefined ? { read_note: meta.readNote } : {}),
+      },
     });
 
     if (updated.count === 1) {
@@ -250,6 +275,12 @@ export class PrismaLessonDeliveryRepository
           ...(patch.sent_at !== undefined ? { sent_at: patch.sent_at } : {}),
           ...(patch.viewed_at !== undefined
             ? { viewed_at: patch.viewed_at }
+            : {}),
+          ...(patch.read_source !== undefined
+            ? { read_source: patch.read_source }
+            : {}),
+          ...(patch.read_note !== undefined
+            ? { read_note: patch.read_note }
             : {}),
           ...(patch.provider_message_id !== undefined
             ? { provider_message_id: patch.provider_message_id }

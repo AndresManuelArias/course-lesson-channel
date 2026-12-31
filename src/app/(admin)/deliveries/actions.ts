@@ -68,6 +68,50 @@ export async function markDeliveryReadAction(
   }
 }
 
+export async function markDeliveryReadByUserReplyAction(
+  _prevState: MarkReadState,
+  formData: FormData,
+): Promise<MarkReadState> {
+  void _prevState;
+
+  const deliveryId = formData.get("delivery_id");
+  if (typeof deliveryId !== "string" || !deliveryId) {
+    return { status: "error", message: "Falta el identificador de la entrega." };
+  }
+
+  try {
+    const result = await getContainer().useCases.markDeliveryRead.execute({
+      deliveryId,
+      readSource: "USER_REPLY",
+      readNote: "Marcada manualmente por respuesta del usuario (sin read receipt)",
+    });
+
+    revalidatePath("/deliveries");
+
+    const statusNote = result.transitionedToCompleted
+      ? " La inscripción pasó a COMPLETADA (era la última lección)."
+      : result.outcome === "ALREADY_READ"
+        ? " Esta entrega ya estaba marcada como leída."
+        : " Se registró como leída por respuesta del usuario.";
+
+    return {
+      status: "success",
+      message:
+        result.outcome === "ALREADY_READ"
+          ? `Lectura ya registrada.${statusNote}`
+          : `Entrega marcada como leída por respuesta del usuario.${statusNote}`,
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      message: toUserErrorMessage(
+        error,
+        "No se pudo marcar la entrega como leída por respuesta.",
+      ),
+    };
+  }
+}
+
 export type SendAndCompleteDeliveryState = {
   status: "idle" | "success" | "error";
   message: string;

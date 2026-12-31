@@ -13,6 +13,8 @@ export interface CreateLessonDeliveryRecord {
   status: LessonDeliveryStatus;
   sent_at: Date | null;
   viewed_at: Date | null;
+  read_source?: string | null;
+  read_note?: string | null;
   provider_message_id: string | null;
   error_message: string | null;
   created_at: Date;
@@ -22,6 +24,8 @@ export interface UpdateLessonDeliveryRecord {
   status?: LessonDeliveryStatus;
   sent_at?: Date | null;
   viewed_at?: Date | null;
+  read_source?: string | null;
+  read_note?: string | null;
   provider_message_id?: string | null;
   error_message?: string | null;
 }
@@ -77,6 +81,11 @@ export interface LessonDeliveryRepositoryPort {
   ): Promise<LessonDelivery | null>;
   listByEnrollmentId(enrollmentId: string): Promise<LessonDelivery[]>;
   listByUserId(userId: string): Promise<LessonDelivery[]>;
+  /**
+   * Latest delivery candidate for "reply-as-read":
+   * most recent SENT/DELIVERED delivery for the user that is not viewed yet.
+   */
+  findLatestUnreadSentByUserId(userId: string): Promise<LessonDelivery | null>;
   create(record: CreateLessonDeliveryRecord): Promise<LessonDelivery>;
   /**
    * Atomically claims the idempotency key (enrollment_id, lesson_id, scheduled_for_date)
@@ -102,6 +111,7 @@ export interface LessonDeliveryRepositoryPort {
   markViewedIfNull(
     deliveryId: string,
     viewedAt: Date,
+    meta?: { readSource?: string | null; readNote?: string | null },
   ): Promise<MarkDeliveryViewedIfNullResult>;
   update(
     id: string,

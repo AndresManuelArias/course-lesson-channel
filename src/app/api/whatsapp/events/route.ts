@@ -4,7 +4,8 @@ import { getContainer } from "@/infrastructure/container";
 
 export type NormalizedReadEvent =
   | { kind: "deliveryId"; deliveryId: string }
-  | { kind: "providerMessageId"; providerMessageId: string };
+  | { kind: "providerMessageId"; providerMessageId: string }
+  | { kind: "inboundUserMessage"; phone: string; messageId?: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -92,6 +93,18 @@ export function normalizeReadEvents(payload: unknown): NormalizedReadEvent[] {
         if (!id) continue;
         events.push({ kind: "providerMessageId", providerMessageId: id });
       }
+
+      // Meta inbound messages (user replies). Treat as read signal when a pending delivery exists.
+      for (const msg of getArray(value.messages)) {
+        if (!isRecord(msg)) continue;
+        const from = asNonEmptyString(msg.from);
+        if (!from) continue;
+        const msgType = asNonEmptyString(msg.type)?.toLowerCase() ?? null;
+        // Ignore non-user/system message types we don't expect.
+        if (msgType === "system" || msgType === "reaction") continue;
+        const messageId = asNonEmptyString(msg.id) ?? undefined;
+        events.push({ kind: "inboundUserMessage", phone: from, messageId });
+      }
     }
   }
 
@@ -102,7 +115,9 @@ export function normalizeReadEvents(payload: unknown): NormalizedReadEvent[] {
     const key =
       event.kind === "deliveryId"
         ? `d:${event.deliveryId}`
-        : `p:${event.providerMessageId}`;
+        : event.kind === "providerMessageId"
+          ? `p:${event.providerMessageId}`
+          : `m:${event.phone}:${event.messageId ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
     deduped.push(event);
@@ -244,10 +259,12 @@ export async function POST(request: Request): Promise<Response> {
 
     for (const event of events) {
       let deliveryId: string | null = null;
+      let readSource: string | null = null;
+      let readNote: string | null = null;
 
       if (event.kind === "deliveryId") {
         deliveryId = event.deliveryId;
-      } else {
+      } else if (event.kind === "providerMessageId") {
         const found = await container.deliveryLookup.findByProviderMessageId(
           event.providerMessageId,
         );
@@ -261,10 +278,42 @@ export async function POST(request: Request): Promise<Response> {
           });
           continue;
         }
+      } else {
+        // inboundUserMessage: reply-as-read fallback.
+        const inboundDigits = event.phone.replace(/[^\d]/g, "");
+        const allUsers = await container.useCases.listUsers.execute({});
+        const matchedUser = allUsers.find(
+          (u) => (u.whatsapp_phone ?? "").replace(/[^\d]/g, "") === inboundDigits,
+        );
+        if (!matchedUser) {
+          processed += 1;
+          notFound += 1;
+          console.info("[whatsapp/events] inbound reply ignored (unknown user)", {
+            phone: event.phone,
+            messageId: event.messageId,
+          });
+          continue;
+        }
+        const candidate = await container.deliveryLookup.findLatestUnreadSentByUserId(matchedUser.id);
+        if (!candidate) {
+          processed += 1;
+          notFound += 1;
+          console.info("[whatsapp/events] inbound reply ignored (no unread sent delivery)", {
+            userId: matchedUser.id,
+            phone: event.phone,
+            messageId: event.messageId,
+          });
+          continue;
+        }
+        deliveryId = candidate.id;
+        readSource = "USER_REPLY";
+        readNote = "Marked as read from inbound WhatsApp reply (Meta webhook)";
       }
 
       const result = await container.useCases.markDeliveryRead.execute({
         deliveryId,
+        ...(readSource ? { readSource } : {}),
+        ...(readNote ? { readNote } : {}),
       });
       processed += 1;
       if (result.outcome === "MARKED_READ") marked += 1;
@@ -276,6 +325,7 @@ export async function POST(request: Request): Promise<Response> {
         outcome: result.outcome,
         changed: result.changed,
         transitionedToCompleted: result.transitionedToCompleted,
+        readSource,
       });
     }
 

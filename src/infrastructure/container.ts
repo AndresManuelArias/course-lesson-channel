@@ -83,9 +83,10 @@ export interface AppUseCases {
   markDeliveryRead: MarkDeliveryReadUseCase;
 }
 
-/** Narrow lookup used by webhook handlers to resolve provider message ids. */
+/** Narrow lookup used by webhook handlers to resolve provider message ids / reply-as-read candidates. */
 export interface DeliveryLookup {
   findByProviderMessageId(providerMessageId: string): Promise<LessonDelivery | null>;
+  findLatestUnreadSentByUserId(userId: string): Promise<LessonDelivery | null>;
 }
 
 export interface AppContainer {
@@ -179,6 +180,51 @@ export function createContainer(deps: ContainerDeps = {}): AppContainer {
     }
 
     await markDeliveryRead.execute({ deliveryId: delivery.id });
+  });
+
+  const normalizePhoneDigits = (value: string): string =>
+    value.replace(/[^\d]/g, "");
+
+  whatsapp.setInboundMessageHandler?.(async (message) => {
+    const inboundDigits = normalizePhoneDigits(message.phone);
+    if (!inboundDigits) return;
+
+    const allUsers = await users.list();
+    const matchedUser = allUsers.find(
+      (u) => normalizePhoneDigits(u.whatsapp_phone) === inboundDigits,
+    );
+    if (!matchedUser) {
+      console.info("[whatsapp] inbound reply ignored (unknown user)", {
+        phone: message.phone,
+        messageId: message.messageId,
+      });
+      return;
+    }
+
+    const candidate = await deliveries.findLatestUnreadSentByUserId(matchedUser.id);
+    if (!candidate) {
+      console.info("[whatsapp] inbound reply ignored (no unread sent delivery)", {
+        userId: matchedUser.id,
+        phone: message.phone,
+        messageId: message.messageId,
+      });
+      return;
+    }
+
+    const result = await markDeliveryRead.execute({
+      deliveryId: candidate.id,
+      readSource: "USER_REPLY",
+      readNote: "Marked as read from inbound WhatsApp reply",
+    });
+
+    console.info("[whatsapp] inbound reply processed as read", {
+      userId: matchedUser.id,
+      phone: message.phone,
+      messageId: message.messageId,
+      deliveryId: candidate.id,
+      outcome: result.outcome,
+      changed: result.changed,
+    });
   });
 
   const useCases: AppUseCases = {

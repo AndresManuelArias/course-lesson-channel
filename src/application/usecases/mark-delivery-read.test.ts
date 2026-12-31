@@ -47,6 +47,8 @@ const makeDelivery = (overrides: Partial<LessonDelivery> = {}): LessonDelivery =
   status: LessonDeliveryStatus.SENT,
   sent_at: fixedNow,
   viewed_at: null,
+  read_source: null,
+  read_note: null,
   provider_message_id: "wamid-1",
   error_message: null,
   created_at: fixedNow,
@@ -65,6 +67,7 @@ function makeRepos(overrides?: {
     findByProviderMessageId: vi.fn().mockResolvedValue(null),
     listByEnrollmentId: vi.fn(),
     listByUserId: vi.fn(),
+    findLatestUnreadSentByUserId: vi.fn().mockResolvedValue(null),
     create: vi.fn(),
     claimForSend: vi.fn(),
     markViewedIfNull: vi.fn().mockResolvedValue({
@@ -119,7 +122,7 @@ describe("MarkDeliveryReadUseCase", () => {
     const uc = new MarkDeliveryReadUseCase(deliveries, lessons, enrollments, makeClock());
     const result = await uc.execute({ deliveryId: "del-1" });
 
-    expect(deliveries.markViewedIfNull).toHaveBeenCalledWith("del-1", fixedNow);
+    expect(deliveries.markViewedIfNull).toHaveBeenCalledWith("del-1", fixedNow, { readSource: null, readNote: null });
     expect(deliveries.update).not.toHaveBeenCalled(); // no read-then-write
     expect(result.outcome).toBe("MARKED_READ");
     expect(result.changed).toBe(true);
@@ -128,6 +131,15 @@ describe("MarkDeliveryReadUseCase", () => {
     expect(enrollments.update).not.toHaveBeenCalled();
     expect(result.completed).toBe(false);
     expect(result.transitionedToCompleted).toBe(false);
+  });
+
+  it("passes readSource metadata when marking read (USER_REPLY)", async () => {
+    const { deliveries, lessons, enrollments } = makeRepos();
+    const uc = new MarkDeliveryReadUseCase(deliveries, lessons, enrollments, makeClock());
+
+    await uc.execute({ deliveryId: "del-1", readSource: "USER_REPLY", readNote: "reply" });
+
+    expect(deliveries.markViewedIfNull).toHaveBeenCalledWith("del-1", fixedNow, { readSource: "USER_REPLY", readNote: "reply" });
   });
 
   it("is idempotent: does not overwrite viewed_at on repeated read event (HU-10)", async () => {
@@ -148,7 +160,7 @@ describe("MarkDeliveryReadUseCase", () => {
     const uc = new MarkDeliveryReadUseCase(deliveries, lessons, enrollments, makeClock());
     const result = await uc.execute({ deliveryId: "del-1" });
 
-    expect(deliveries.markViewedIfNull).toHaveBeenCalledWith("del-1", fixedNow);
+    expect(deliveries.markViewedIfNull).toHaveBeenCalledWith("del-1", fixedNow, { readSource: null, readNote: null });
     expect(deliveries.update).not.toHaveBeenCalled();
     expect(result.outcome).toBe("ALREADY_READ");
     expect(result.changed).toBe(false);

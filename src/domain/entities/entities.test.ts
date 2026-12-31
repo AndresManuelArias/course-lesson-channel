@@ -83,6 +83,8 @@ describe("domain entities (model smoke)", () => {
       status: LessonDeliveryStatus.SENT,
       sent_at: new Date("2026-01-02T13:00:00Z"),
       viewed_at: null,
+  read_source: null,
+  read_note: null,
       provider_message_id: "wamid-1",
       error_message: null,
       created_at: new Date("2026-01-02T13:00:00Z"),

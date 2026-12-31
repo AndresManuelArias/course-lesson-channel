@@ -1,11 +1,13 @@
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { executeMock, getContainerMock, findByProviderMessageIdMock } = vi.hoisted(
+const { executeMock, getContainerMock, findByProviderMessageIdMock, findLatestUnreadSentByUserIdMock, listUsersExecuteMock } = vi.hoisted(
   () => ({
     executeMock: vi.fn(),
     getContainerMock: vi.fn(),
     findByProviderMessageIdMock: vi.fn(),
+    findLatestUnreadSentByUserIdMock: vi.fn(),
+    listUsersExecuteMock: vi.fn(),
   }),
 );
 
@@ -34,9 +36,13 @@ function makeContainer(overrides?: {
       markDeliveryRead: {
         execute: executeMock,
       },
+      listUsers: {
+        execute: listUsersExecuteMock,
+      },
     },
     deliveryLookup: {
       findByProviderMessageId: findByProviderMessageIdMock,
+      findLatestUnreadSentByUserId: findLatestUnreadSentByUserIdMock,
     },
   };
 }
@@ -58,6 +64,8 @@ describe("/api/whatsapp/events", () => {
       transitionedToCompleted: false,
     });
     findByProviderMessageIdMock.mockResolvedValue({ id: "del-1" });
+    findLatestUnreadSentByUserIdMock.mockResolvedValue({ id: "del-1" });
+    listUsersExecuteMock.mockResolvedValue([{ id: "u-1", whatsapp_phone: "+573001112233" }]);
   });
 
   describe("GET (Meta webhook verification)", () => {
@@ -382,6 +390,40 @@ describe("/api/whatsapp/events", () => {
       expect(executeMock).toHaveBeenCalledWith({ deliveryId: "del-signed" });
     });
 
+    it("marks delivery as read when Meta inbound message is received (reply-as-read)", async () => {
+      getContainerMock.mockReturnValue(makeContainer({ appSecret: "" }));
+      const { POST } = await import("./route");
+      const res = await POST(
+        new Request("http://localhost/api/whatsapp/events", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            object: "whatsapp_business_account",
+            entry: [
+              {
+                changes: [
+                  {
+                    value: {
+                      messages: [{ id: "wamid.in1", from: "573001112233", type: "text", text: { body: "listo" } }],
+                    },
+                  },
+                ],
+              },
+            ],
+          }),
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(listUsersExecuteMock).toHaveBeenCalled();
+      expect(findLatestUnreadSentByUserIdMock).toHaveBeenCalledWith("u-1");
+      expect(executeMock).toHaveBeenCalledWith({
+        deliveryId: "del-1",
+        readSource: "USER_REPLY",
+        readNote: "Marked as read from inbound WhatsApp reply (Meta webhook)",
+      });
+    });
+
     it("allows local simulator payload without signature when no app secret configured", async () => {
       getContainerMock.mockReturnValue(makeContainer({ appSecret: "" }));
       const { POST } = await import("./route");
@@ -427,6 +469,31 @@ describe("normalizeReadEvents", () => {
     const { normalizeReadEvents } = await import("./route");
     expect(normalizeReadEvents({ type: "read", deliveryId: "del-1" })).toEqual([
       { kind: "deliveryId", deliveryId: "del-1" },
+    ]);
+  });
+
+  it("normalizes Meta inbound messages as inboundUserMessage events", async () => {
+    const { normalizeReadEvents } = await import("./route");
+    const events = normalizeReadEvents({
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          changes: [
+            {
+              value: {
+                messages: [
+                  { id: "wamid.msg1", from: "573001112233", type: "text", text: { body: "hola" } },
+                  { id: "wamid.msg2", from: "573001112233", type: "reaction" },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(events).toEqual([
+      { kind: "inboundUserMessage", phone: "573001112233", messageId: "wamid.msg1" },
     ]);
   });
 });

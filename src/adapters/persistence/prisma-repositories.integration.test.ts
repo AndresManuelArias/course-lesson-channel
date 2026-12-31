@@ -9,12 +9,16 @@ import { PrismaLessonDeliveryRepository } from "./prisma-lesson-delivery-reposit
 import { PrismaLessonRepository } from "./prisma-lesson-repository";
 import { PrismaUserRepository } from "./prisma-user-repository";
 
-function loadMigrationSql(): string {
-  const migrationPath = path.resolve(
-    process.cwd(),
-    "src/db/migrations/20261220225458_init/migration.sql",
+function loadMigrationSqls(): string[] {
+  const migrationsDir = path.resolve(process.cwd(), "src/db/migrations");
+  const dirs = fs
+    .readdirSync(migrationsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+  return dirs.map((dir) =>
+    fs.readFileSync(path.join(migrationsDir, dir, "migration.sql"), "utf8"),
   );
-  return fs.readFileSync(migrationPath, "utf8");
 }
 
 function splitSqlStatements(sql: string): string[] {
@@ -25,9 +29,11 @@ function splitSqlStatements(sql: string): string[] {
 }
 
 async function applyMigration(prisma: PrismaClient): Promise<void> {
-  const statements = splitSqlStatements(loadMigrationSql());
-  for (const statement of statements) {
-    await prisma.$executeRawUnsafe(statement);
+  for (const sql of loadMigrationSqls()) {
+    const statements = splitSqlStatements(sql);
+    for (const statement of statements) {
+      await prisma.$executeRawUnsafe(statement);
+    }
   }
 }
 
@@ -292,6 +298,8 @@ describe("Prisma repositories (integration)", () => {
       status: "SENT",
       sent_at: t("2026-01-10T09:00:00Z"),
       viewed_at: null,
+  read_source: null,
+  read_note: null,
       provider_message_id: "wamid-1",
       error_message: null,
       created_at: t("2026-01-10T09:00:00Z"),
@@ -348,6 +356,8 @@ describe("Prisma repositories (integration)", () => {
       status: "FAILED",
       sent_at: null,
       viewed_at: null,
+  read_source: null,
+  read_note: null,
       provider_message_id: null,
       error_message: "boom",
       created_at: t("2026-01-10T09:00:00Z"),
@@ -363,6 +373,8 @@ describe("Prisma repositories (integration)", () => {
       status: "SENT",
       sent_at: t("2026-01-11T09:00:00Z"),
       viewed_at: null,
+  read_source: null,
+  read_note: null,
       provider_message_id: "wamid-2",
       error_message: null,
       created_at: t("2026-01-11T09:00:00Z"),
@@ -411,6 +423,8 @@ describe("Prisma repositories (integration)", () => {
       status: "SENT",
       sent_at: t("2026-01-10T09:00:00Z"),
       viewed_at: null,
+  read_source: null,
+  read_note: null,
       provider_message_id: "wamid-1",
       error_message: null,
       created_at: t("2026-01-10T09:00:00Z"),
@@ -427,6 +441,8 @@ describe("Prisma repositories (integration)", () => {
         status: "PENDING",
         sent_at: null,
         viewed_at: null,
+  read_source: null,
+  read_note: null,
         provider_message_id: null,
         error_message: null,
         created_at: t("2026-01-10T09:01:00Z"),
@@ -443,6 +459,8 @@ describe("Prisma repositories (integration)", () => {
       status: "PENDING",
       sent_at: null,
       viewed_at: null,
+  read_source: null,
+  read_note: null,
       provider_message_id: null,
       error_message: null,
       created_at: t("2026-01-11T09:00:00Z"),
@@ -490,6 +508,8 @@ describe("Prisma repositories (integration)", () => {
         status: c.status,
         sent_at: c.sent_at,
         viewed_at: null,
+  read_source: null,
+  read_note: null,
         provider_message_id: c.provider_message_id,
         error_message: null,
         created_at: t("2026-01-10T09:00:00Z"),
@@ -529,6 +549,8 @@ describe("Prisma repositories (integration)", () => {
       status: "FAILED",
       sent_at: t("2026-01-10T09:00:00Z"),
       viewed_at: null,
+  read_source: null,
+  read_note: null,
       provider_message_id: "wamid-failed",
       error_message: "provider timeout",
       created_at: t("2026-01-10T09:00:00Z"),
@@ -605,7 +627,7 @@ describe("Prisma repositories (integration)", () => {
     expect(result).toEqual({ outcome: "NOT_FOUND" });
   });
 
-  it("markViewedIfNull: sets viewed_at once (atomic/idempotent)", async () => {
+  it("markViewedIfNull: sets viewed_at once (atomic/idempotent) and persists read_source", async () => {
     const { user, lesson1, enrollment } = await seedDeliveryGraph();
     await deliveries.create({
       id: "d1",
@@ -616,6 +638,8 @@ describe("Prisma repositories (integration)", () => {
       status: "SENT",
       sent_at: t("2026-01-10T09:00:00Z"),
       viewed_at: null,
+      read_source: null,
+      read_note: null,
       provider_message_id: "wamid-1",
       error_message: null,
       created_at: t("2026-01-10T09:00:00Z"),
@@ -624,28 +648,75 @@ describe("Prisma repositories (integration)", () => {
     const first = await deliveries.markViewedIfNull(
       "d1",
       t("2026-01-10T10:00:00Z"),
+      { readSource: "USER_REPLY", readNote: "reply" },
     );
     expect(first.outcome).toBe("UPDATED");
     if (first.outcome === "UPDATED") {
       expect(first.delivery.viewed_at?.toISOString()).toBe(
         "2026-01-10T10:00:00.000Z",
       );
+      expect(first.delivery.read_source).toBe("USER_REPLY");
+      expect(first.delivery.read_note).toBe("reply");
     }
 
-    // Second call must NOT overwrite the original timestamp.
+    // Second call must NOT overwrite the original timestamp/source.
     const second = await deliveries.markViewedIfNull(
       "d1",
       t("2026-01-10T10:05:00Z"),
+      { readSource: "RECEIPT", readNote: "receipt" },
     );
     expect(second.outcome).toBe("ALREADY_VIEWED");
     if (second.outcome === "ALREADY_VIEWED") {
       expect(second.delivery.viewed_at?.toISOString()).toBe(
         "2026-01-10T10:00:00.000Z",
       );
+      expect(second.delivery.read_source).toBe("USER_REPLY");
+      expect(second.delivery.read_note).toBe("reply");
     }
 
     const stored = await deliveries.findById("d1");
     expect(stored?.viewed_at?.toISOString()).toBe("2026-01-10T10:00:00.000Z");
+    expect(stored?.read_source).toBe("USER_REPLY");
+  });
+
+  it("findLatestUnreadSentByUserId: returns latest unread SENT/DELIVERED delivery", async () => {
+    const { user, lesson1, lesson2, enrollment } = await seedDeliveryGraph();
+    // older read delivery
+    await deliveries.create({
+      id: "d-old-read",
+      user_id: user.id,
+      enrollment_id: enrollment.id,
+      lesson_id: lesson1.id,
+      scheduled_for_date: "2026-01-09",
+      status: "SENT",
+      sent_at: t("2026-01-09T09:00:00Z"),
+      viewed_at: t("2026-01-09T10:00:00Z"),
+      read_source: "RECEIPT",
+      read_note: null,
+      provider_message_id: "wamid-old",
+      error_message: null,
+      created_at: t("2026-01-09T09:00:00Z"),
+    });
+
+    // unread sent candidate (latest)
+    await deliveries.create({
+      id: "d-unread",
+      user_id: user.id,
+      enrollment_id: enrollment.id,
+      lesson_id: lesson2.id,
+      scheduled_for_date: "2026-01-10",
+      status: "SENT",
+      sent_at: t("2026-01-10T09:00:00Z"),
+      viewed_at: null,
+      read_source: null,
+      read_note: null,
+      provider_message_id: "wamid-new",
+      error_message: null,
+      created_at: t("2026-01-10T09:00:00Z"),
+    });
+
+    const found = await deliveries.findLatestUnreadSentByUserId(user.id);
+    expect(found?.id).toBe("d-unread");
   });
 
   it("findByProviderMessageId: returns matching delivery (for Meta webhook lookup)", async () => {
@@ -659,6 +730,8 @@ describe("Prisma repositories (integration)", () => {
       status: "SENT",
       sent_at: t("2026-01-10T09:00:00Z"),
       viewed_at: null,
+  read_source: null,
+  read_note: null,
       provider_message_id: "wamid.HBgM123",
       error_message: null,
       created_at: t("2026-01-10T09:00:00Z"),

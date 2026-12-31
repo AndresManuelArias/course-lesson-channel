@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { getContainer } from "@/infrastructure/container";
 import { MarkReadButton } from "./mark-read-button";
+import { MarkReadByReplyButton } from "./mark-read-by-reply-button";
 import { SendAndCompleteButton } from "./send-and-complete-button";
 import { CatchUpButton } from "./catch-up-button";
 
@@ -54,6 +55,27 @@ function deliveryStatusLabel(status: string): string {
       return "Fallida";
     default:
       return status;
+  }
+}
+
+function readSourceLabel(source: string | null | undefined): string {
+  switch (source) {
+    case "RECEIPT":
+      return "Recibo de lectura";
+    case "USER_REPLY":
+      return "Respuesta del usuario";
+    case "SIMULATOR":
+      return "Simulador/manual";
+    case "ADMIN_MANUAL":
+      return "Manual (admin)";
+    case "SEND_AND_COMPLETE":
+      return "Envío y completar";
+    case null:
+    case undefined:
+    case "":
+      return "—";
+    default:
+      return source;
   }
 }
 
@@ -474,6 +496,9 @@ async function DeliveriesPanel({
                             Pendiente de lectura (solo lectura)
                           </p>
                         ) : null}
+                        {!viewed && isSentOrDelivered ? (
+                          <MarkReadByReplyButton deliveryId={delivery.id} viewed={viewed} />
+                        ) : null}
                         {!viewed && item.enrollment_status === "ACTIVE" ? (
                           <SendAndCompleteButton deliveryId={delivery.id} />
                         ) : null}
@@ -512,6 +537,10 @@ async function DeliveriesPanel({
                             </span>
                           )}
                         </dd>
+                      </div>
+                      <div className="delivery-meta-item">
+                        <dt>Fuente de lectura</dt>
+                        <dd>{readSourceLabel(delivery.read_source)}</dd>
                       </div>
                       <div className="delivery-meta-item">
                         <dt>Inscripción</dt>

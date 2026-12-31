@@ -10,6 +10,8 @@ import type {
 
 export interface MarkDeliveryReadInput {
   deliveryId: string;
+  readSource?: string | null;
+  readNote?: string | null;
 }
 
 export type MarkDeliveryReadOutcome =
@@ -61,6 +63,7 @@ export class MarkDeliveryReadUseCase
     const readResult = await this.deliveries.markViewedIfNull(
       input.deliveryId,
       now,
+      { readSource: input.readSource ?? null, readNote: input.readNote ?? null },
     );
 
     if (readResult.outcome === "NOT_FOUND") {
@@ -74,8 +77,17 @@ export class MarkDeliveryReadUseCase
       };
     }
 
-    const currentDelivery = readResult.delivery;
+    let currentDelivery = readResult.delivery;
     const changed = readResult.outcome === "UPDATED";
+
+    // If already viewed but missing read source metadata, backfill metadata only.
+    if (!changed && input.readSource && !currentDelivery.read_source) {
+      const updated = await this.deliveries.update(currentDelivery.id, {
+        read_source: input.readSource,
+        ...(input.readNote !== undefined ? { read_note: input.readNote ?? null } : {}),
+      });
+      if (updated) currentDelivery = updated;
+    }
 
     // Step 2: if this is the last lesson of the course, complete enrollment.
     const lesson = await this.lessons.findById(currentDelivery.lesson_id);

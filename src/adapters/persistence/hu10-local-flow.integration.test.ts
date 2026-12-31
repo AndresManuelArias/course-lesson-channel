@@ -22,12 +22,16 @@ import {
 } from "@/application/usecases";
 import { EnrollmentStatus, LessonContentType } from "@/domain/entities";
 
-function loadMigrationSql(): string {
-  const migrationPath = path.resolve(
-    process.cwd(),
-    "src/db/migrations/20261220225458_init/migration.sql",
+function loadMigrationSqls(): string[] {
+  const migrationsDir = path.resolve(process.cwd(), "src/db/migrations");
+  const dirs = fs
+    .readdirSync(migrationsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+  return dirs.map((dir) =>
+    fs.readFileSync(path.join(migrationsDir, dir, "migration.sql"), "utf8"),
   );
-  return fs.readFileSync(migrationPath, "utf8");
 }
 
 function splitSqlStatements(sql: string): string[] {
@@ -38,9 +42,11 @@ function splitSqlStatements(sql: string): string[] {
 }
 
 async function applyMigration(prisma: PrismaClient): Promise<void> {
-  const statements = splitSqlStatements(loadMigrationSql());
-  for (const statement of statements) {
-    await prisma.$executeRawUnsafe(statement);
+  for (const sql of loadMigrationSqls()) {
+    const statements = splitSqlStatements(sql);
+    for (const statement of statements) {
+      await prisma.$executeRawUnsafe(statement);
+    }
   }
 }
 

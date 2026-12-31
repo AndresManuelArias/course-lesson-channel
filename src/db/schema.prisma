@@ -108,6 +108,10 @@ model LessonDelivery {
   status             LessonDeliveryStatus @default(PENDING)
   sent_at            DateTime?
   viewed_at          DateTime?
+  /// Source of read/view confirmation (e.g. RECEIPT, USER_REPLY, SIMULATOR, ADMIN_MANUAL).
+  read_source        String?
+  /// Optional note/context for the read event (e.g. manual support note).
+  read_note          String?
   provider_message_id String?
   error_message      String?
   created_at         DateTime             @default(now())

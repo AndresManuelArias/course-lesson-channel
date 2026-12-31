@@ -44,6 +44,7 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
   private credentialWriteError?: Error;
   private loggedOut = false;
   private readReceiptHandler?: (providerMessageId: string) => Promise<void>;
+  private inboundMessageHandler?: (input: { phone: string; messageId: string; timestamp?: number | null }) => Promise<void>;
 
   private status: WhatsAppChannelStatus = "disconnected";
   private latestQr: string | null = null;
@@ -59,6 +60,12 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
     handler: (providerMessageId: string) => Promise<void>,
   ): void {
     this.readReceiptHandler = handler;
+  }
+
+  setInboundMessageHandler(
+    handler: (input: { phone: string; messageId: string; timestamp?: number | null }) => Promise<void>,
+  ): void {
+    this.inboundMessageHandler = handler;
   }
 
   getChannelSnapshot(): WhatsAppChannelSnapshot {
@@ -355,6 +362,54 @@ export class BaileysAdapter implements WhatsAppPort, WhatsAppChannelControlPort 
             });
           });
         }
+      }
+    });
+
+    socket.ev.on("messages.upsert", ({ messages, type }) => {
+      if (type !== "notify") return;
+      const handler = this.inboundMessageHandler;
+      if (!handler) return;
+
+      for (const msg of messages) {
+        const key = msg.key;
+        if (!key || key.fromMe) continue;
+
+        const remoteJid = key.remoteJid ?? "";
+        if (!remoteJid) continue;
+        // Ignore groups, broadcasts, status and newsletters.
+        if (
+          remoteJid === "status@broadcast" ||
+          remoteJid.endsWith("@g.us") ||
+          remoteJid.endsWith("@broadcast") ||
+          remoteJid.endsWith("@newsletter")
+        ) {
+          continue;
+        }
+
+        // Only direct user chats (s.whatsapp.net). Skip lids/unknown formats.
+        if (!remoteJid.endsWith("@s.whatsapp.net")) continue;
+
+        const phone = remoteJid.replace(/@s\.whatsapp\.net$/, "").trim();
+        if (!/^\d{7,15}$/.test(phone)) continue;
+
+        const messageId = typeof key.id === "string" ? key.id : "";
+        if (!messageId) continue;
+
+        const rawTs = msg.messageTimestamp as unknown;
+        const timestamp =
+          typeof rawTs === "number"
+            ? rawTs
+            : rawTs && typeof rawTs === "object" && typeof (rawTs as { toNumber?: () => number }).toNumber === "function"
+              ? (rawTs as { toNumber: () => number }).toNumber()
+              : null;
+
+        void handler({ phone, messageId, timestamp }).catch((error: unknown) => {
+          console.error("[Baileys] Failed to process inbound message", {
+            phone,
+            messageId,
+            error: toError(error).message,
+          });
+        });
       }
     });
 

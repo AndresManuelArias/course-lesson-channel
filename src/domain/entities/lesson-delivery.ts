@@ -25,6 +25,17 @@ export type LessonDeliveryStatus =
  */
 export type ScheduledDate = string;
 
+export const LessonDeliveryReadSource = {
+  RECEIPT: "RECEIPT",
+  USER_REPLY: "USER_REPLY",
+  SIMULATOR: "SIMULATOR",
+  ADMIN_MANUAL: "ADMIN_MANUAL",
+  SEND_AND_COMPLETE: "SEND_AND_COMPLETE",
+} as const;
+
+export type LessonDeliveryReadSource =
+  (typeof LessonDeliveryReadSource)[keyof typeof LessonDeliveryReadSource];
+
 /**
  * Domain entity: LessonDelivery (registro de envío/lectura de una lección).
  * Mirrors `lesson_deliveries` in doc/data_base/data_base.md.
@@ -33,6 +44,7 @@ export type ScheduledDate = string;
  * - Uniqueness/idempotency key (per plan): (enrollment_id, lesson_id, scheduled_for_date).
  * - `viewed_at` is null until the user reads the lesson; setting it is the read-gate signal.
  * - `provider_message_id`/`error_message` are provider-facing metadata.
+ * - `read_source`/`read_note` capture how/why a read was recorded (receipt, reply, manual, etc.).
  */
 export interface LessonDelivery {
   id: string;
@@ -43,6 +55,8 @@ export interface LessonDelivery {
   status: LessonDeliveryStatus;
   sent_at: Date | null;
   viewed_at: Date | null;
+  read_source: LessonDeliveryReadSource | string | null;
+  read_note: string | null;
   provider_message_id: string | null;
   error_message: string | null;
   created_at: Date;
