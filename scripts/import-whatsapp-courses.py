@@ -12,9 +12,20 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
-def load_csv(csv_path: Path) -> OrderedDict[str, list[dict[str, str]]]:
+def load_csv(
+    csv_path: Path,
+    start_row: int | None = None,
+    end_row: int | None = None,
+) -> OrderedDict[str, list[dict[str, str]]]:
     courses: OrderedDict[str, list[dict[str, str]]] = OrderedDict()
     required_columns = {"nombre_curso", "leccion", "archivo"}
+
+    if start_row is not None and start_row < 2:
+        raise ValueError("start_row debe ser >= 2 (la fila 1 es el encabezado)")
+    if end_row is not None and end_row < 2:
+        raise ValueError("end_row debe ser >= 2 (la fila 1 es el encabezado)")
+    if start_row is not None and end_row is not None and start_row > end_row:
+        raise ValueError("start_row no puede ser mayor que end_row")
 
     with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
         reader = csv.DictReader(csv_file)
@@ -26,6 +37,11 @@ def load_csv(csv_path: Path) -> OrderedDict[str, list[dict[str, str]]]:
             )
 
         for row_number, row in enumerate(reader, start=2):
+            if start_row is not None and row_number < start_row:
+                continue
+            if end_row is not None and row_number > end_row:
+                continue
+
             course_name = (row.get("nombre_curso") or "").strip()
             lesson_number = (row.get("leccion") or "").strip()
             file_name = (row.get("archivo") or "").strip()
@@ -42,6 +58,11 @@ def load_csv(csv_path: Path) -> OrderedDict[str, list[dict[str, str]]]:
             )
 
     if not courses:
+        if start_row is not None or end_row is not None:
+            raise ValueError(
+                f"{csv_path} no contiene filas en el rango solicitado "
+                f"(start_row={start_row}, end_row={end_row})"
+            )
         raise ValueError(f"{csv_path} no contiene filas")
     return courses
 
@@ -273,10 +294,39 @@ def main() -> None:
         action="store_true",
         help="Valida CSV/archivos y muestra llamadas sin crear registros.",
     )
+    parser.add_argument(
+        "start_row_pos",
+        nargs="?",
+        type=int,
+        default=None,
+        help="(Opcional) Fila inicial del CSV a leer (inclusive, 2 = primera fila de datos).",
+    )
+    parser.add_argument(
+        "end_row_pos",
+        nargs="?",
+        type=int,
+        default=None,
+        help="(Opcional) Fila final del CSV a leer (inclusive).",
+    )
+    parser.add_argument(
+        "--start-row",
+        type=int,
+        default=None,
+        help="Fila inicial del CSV a leer (inclusive, 2 = primera fila de datos). Opcional.",
+    )
+    parser.add_argument(
+        "--end-row",
+        type=int,
+        default=None,
+        help="Fila final del CSV a leer (inclusive). Opcional.",
+    )
     args = parser.parse_args()
 
+    start_row = args.start_row if args.start_row is not None else args.start_row_pos
+    end_row = args.end_row if args.end_row is not None else args.end_row_pos
+
     try:
-        courses = load_csv(args.csv)
+        courses = load_csv(args.csv, start_row=start_row, end_row=end_row)
         validate_files(courses, args.audio_dir)
         import_courses(
             courses=courses,
